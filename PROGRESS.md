@@ -7,8 +7,8 @@
 | M3 Backend API | Done |
 | M4 Dashboard and navigation | Done |
 | M5 Live call studio | Done |
-| M6 Scanner, memories, trends, alerts | Next |
-| M7 End-to-end verification | |
+| M6 Scanner, memories, trends, alerts | Done |
+| M7 End-to-end verification | Next |
 | M8 README and demo script | |
 
 ## Decisions
@@ -44,6 +44,8 @@
 - **Recording stops after 2.2 seconds of silence**, longer than usual because older speakers pause mid-sentence, and always before Saaras's 30 second limit.
 - **In Demo Mode the browser's own speech recognition listens**, and the screen warns that it may send audio to the browser maker's service.
 - **Leaving a call by navigating away still writes it up**, so an alert is never left without its summary.
+- **Nothing scanned reaches the schedule until the family confirms it.** Names read with under 90% confidence are marked "check closely", and "important" is suggested from the purpose but stays editable.
+- **Three single-measure charts instead of one combined chart**, because percentages and 1 to 5 scores do not share an axis. A table view shows the same data.
 
 ## Checks
 
@@ -52,3 +54,4 @@
 - M3: 96 tests pass, including model failures mid-call. Server smoke-tested over HTTP on 8788.
 - M4: typecheck, lint and build pass. In Chrome: Today and Settings at 1360 and 390 px, no console errors, no sideways scroll. Language change persists, parent switch and reset work.
 - M5: driven in Chrome. The dizziness scenario plays itself in 55 seconds and raises the alert on the third line. Typed turns, a fake microphone, ending, and leaving mid-call all work.
+- M6: driven in Chrome. Scan, confirm, schedule and dashboard update; own-file refusal in Demo Mode; add and remove medicine; story playback; alert review; charts and table.
