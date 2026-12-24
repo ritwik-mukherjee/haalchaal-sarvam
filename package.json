@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "description": "HaalChaal: a voice-first companion that checks in on ageing parents in their own language, built on Sarvam AI.",
-  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -23,7 +22,8 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
     "reset": "npm run reset -w @haalchaal/server",
-    "e2e": "npm run build && tsx e2e/run.ts"
+    "e2e": "npm run build && tsx e2e/run.ts",
+    "check:live": "tsx e2e/live-check.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
