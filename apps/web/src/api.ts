@@ -1,0 +1,75 @@
+import type {
+  CallEnd, CallRecord, CallStart, Dashboard, Medicine, Memory, Parent, PrescriptionResult, Status, StoredAlert, Trends, Turn, TurnResult,
+} from "@haalchaal/server/types";
+import type { LanguageId } from "@haalchaal/sarvam/languages";
+import type { ScannedMedicine, Speech, Telemetry } from "@haalchaal/sarvam/types";
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly retryable: boolean) { super(message); }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      ...(body instanceof FormData ? { body } : body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+    });
+  } catch {
+    throw new ApiError("Can't reach the HaalChaal server. Check that it is running.", 0, true);
+  }
+  const data = await response.json().catch(() => null) as (T & { error?: { message: string; retryable: boolean } }) | null;
+  if (!response.ok || data === null) {
+    throw new ApiError(data?.error?.message ?? "Can't reach the HaalChaal server. Check that it is running.", response.status, data?.error?.retryable ?? true);
+  }
+  return data;
+}
+
+export interface ScenarioInfo { id: string; parentId: string; title: string; description: string; language: LanguageId; languageLabel: string; lines: number }
+export type ConfirmMedicine = Omit<ScannedMedicine, "confidence"> & { critical: boolean };
+export type ParentInput = Omit<Parent, "id" | "contacts"> & { contacts: { name: string; relation: string; phone: string }[] };
+export type MedicineInput = Pick<Medicine, "name" | "dosage" | "purpose" | "slots" | "food" | "critical">;
+
+export const api = {
+  status: () => request<Status>("GET", "/status"),
+  parents: () => request<Parent[]>("GET", "/parents"),
+  dashboard: (id: string) => request<Dashboard>("GET", `/parents/${id}/dashboard`),
+  trends: (id: string) => request<Trends>("GET", `/parents/${id}/trends?days=14`),
+  alerts: (id: string) => request<StoredAlert[]>("GET", `/parents/${id}/alerts`),
+  memories: (id: string) => request<Memory[]>("GET", `/parents/${id}/memories`),
+  medicines: (id: string) => request<Medicine[]>("GET", `/parents/${id}/medicines`),
+  scenarios: () => request<ScenarioInfo[]>("GET", "/scenarios"),
+  call: (id: string) => request<{ call: CallRecord; turns: Turn[] }>("GET", `/calls/${id}`),
+  startCall: (parentId: string, scenarioId: string | null) => request<CallStart>("POST", "/calls", { parentId, scenarioId }),
+  turn: (callId: string, input: { text: string } | { scenarioLine: number } | FormData) => request<TurnResult>("POST", `/calls/${callId}/turns`, input),
+  endCall: (callId: string) => request<CallEnd>("POST", `/calls/${callId}/end`),
+  saveParent: (id: string, input: ParentInput) => request<Parent>("PUT", `/parents/${id}`, input),
+  addMedicine: (parentId: string, input: MedicineInput) => request<Medicine>("POST", `/parents/${parentId}/medicines`, input),
+  removeMedicine: (id: string) => request("DELETE", `/medicines/${id}`),
+  resolveAlert: (id: string, resolution: "reviewed" | "called") => request<StoredAlert>("POST", `/alerts/${id}/resolve`, { resolution }),
+  scan: (parentId: string, input: { sampleId: string } | FormData) => request<PrescriptionResult>("POST", `/parents/${parentId}/prescriptions/scan`, input),
+  confirmScan: (id: string, medicines: ConfirmMedicine[]) => request<{ added: Medicine[]; updated: Medicine[] }>("POST", `/prescriptions/${id}/confirm`, { medicines }),
+  memorySpeech: (id: string) => request<{ audio: Speech; telemetry: Telemetry }>("POST", `/memories/${id}/speech`),
+  translateMemory: (id: string, target: string) => request<{ text: string; telemetry: Telemetry | null }>("POST", `/memories/${id}/translate`, { target }),
+  reset: () => request("POST", "/reset"),
+};
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 15_000, retry: (count, error) => count < 1 && error instanceof ApiError && error.retryable } },
+});
+
+/** Everything about a parent sits under one key, so any change refreshes every screen. */
+export const refreshAll = () => queryClient.invalidateQueries();
+
+export const useStatus = () => useQuery({ queryKey: ["status"], queryFn: api.status, staleTime: Infinity });
+export const useParents = () => useQuery({ queryKey: ["parents"], queryFn: api.parents });
+export const useDashboard = (id: string) => useQuery({ queryKey: ["parent", id, "dashboard"], queryFn: () => api.dashboard(id) });
+export const useTrends = (id: string) => useQuery({ queryKey: ["parent", id, "trends"], queryFn: () => api.trends(id) });
+export const useAlerts = (id: string) => useQuery({ queryKey: ["parent", id, "alerts"], queryFn: () => api.alerts(id) });
+export const useMemories = (id: string) => useQuery({ queryKey: ["parent", id, "memories"], queryFn: () => api.memories(id) });
+export const useMedicines = (id: string) => useQuery({ queryKey: ["parent", id, "medicines"], queryFn: () => api.medicines(id) });
+export const useScenarios = () => useQuery({ queryKey: ["scenarios"], queryFn: api.scenarios, staleTime: Infinity });
+export const useResolveAlert = () => useMutation({
+  mutationFn: ({ id, resolution }: { id: string; resolution: "reviewed" | "called" }) => api.resolveAlert(id, resolution), onSuccess: refreshAll,
+});

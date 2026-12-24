@@ -1,1 +1,56 @@
 @import "tailwindcss";
+
+@theme {
+  --font-display: "Tiro Devanagari Hindi", "Anek Tamil Variable", Georgia, serif;
+  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Tamil Variable", "Noto Sans", system-ui, sans-serif;
+
+  --color-sand: #f4ead9;
+  --color-paper: #fffaf0;
+  --color-shell: #ebdcc3;
+  --color-line: #dfcfb4;
+  --color-ink: #1f2f29;
+  --color-soft: #55635b;
+  --color-forest: #22473a;
+  --color-terracotta: #a8432a;
+  --color-terracotta-dark: #8a3420;
+  --color-saffron: #e3a13a;
+  --color-critical: #9d1f1a;
+  --color-critical-wash: #fbe6de;
+  --color-saffron-wash: #fbeecd;
+  --color-forest-wash: #e3ecdf;
+
+  /* Chart hues, checked for contrast and colour-blind separation on --color-paper. */
+  --color-medicine: #0f8a5f;
+  --color-mood: #c2552d;
+  --color-memory: #4a62b0;
+  /* One-hue ramps for Prism's ordered answers, light to dark. */
+  --color-step-1: #dba98b;
+  --color-step-2: #cf7f56;
+  --color-step-3: #b4532c;
+  --color-step-4: #7c2912;
+}
+
+@layer base {
+  html { background: var(--color-sand); color: var(--color-ink); font-size: 17px; }
+  body { font-family: var(--font-sans); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+  button, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-saffron); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--color-saffron); color: var(--color-ink); }
+}
+
+@layer components {
+  .field {
+    @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-ink placeholder:text-soft/70;
+  }
+}
+
+@keyframes kolam-draw { to { stroke-dashoffset: -1; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.kolam-moving { animation: kolam-draw 9s linear infinite; }
+.rise { animation: rise 260ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .kolam-moving, .rise { animation: none; }
+  * { transition-duration: 0s !important; scroll-behavior: auto !important; }
+}

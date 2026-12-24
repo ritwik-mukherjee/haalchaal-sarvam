@@ -5,8 +5,8 @@
 | M1 Scaffold, schema, seed data | Done |
 | M2 Sarvam package | Done |
 | M3 Backend API | Done |
-| M4 Dashboard and navigation | Next |
-| M5 Live call studio | |
+| M4 Dashboard and navigation | Done |
+| M5 Live call studio | Next |
 | M6 Scanner, memories, trends, alerts | |
 | M7 End-to-end verification | |
 | M8 README and demo script | |
@@ -36,9 +36,15 @@
 - **Live scenarios are a real round trip.** Bulbul speaks the parent's line and Saaras transcribes that audio, so one click exercises the full pipeline.
 - **No login, so the server listens on localhost only** and rejects writes from other origins.
 - **Sample prescriptions are real PNG images** marked as samples, so Sarvam Vision reads them for real in Live Mode.
+- **The kolam is the visual signature.** It is computed, not drawn: the path of a 45° ray in a box, which gives the single unbroken line of a sikku kolam.
+- **Fonts are Anek and Tiro**, both Indian type families that cover Latin and Indian scripts, bundled so nothing loads from a CDN.
+- **Chart colours were run through a contrast and colour-blindness validator**, not chosen by eye.
+- **Seeded "today" always has a finished call**, even before the 2 pm call time, so a fresh install never opens on an empty dashboard. Before lunchtime in India the seeded lunch is therefore early.
+- **Calls are started by hand.** The call time is saved but there is no scheduler or phone line, and Settings says so.
 
 ## Checks
 
 - M1: 6 tests pass (Indian-day maths, 14 seeded days, no future-dated calls, no reseeding). Typecheck, lint and build pass.
 - M2: 59 tests pass. Typecheck and lint pass.
 - M3: 96 tests pass, including model failures mid-call. Server smoke-tested over HTTP on 8788.
+- M4: typecheck, lint and build pass. In Chrome: Today and Settings at 1360 and 390 px, no console errors, no sideways scroll. Language change persists, parent switch and reset work.
