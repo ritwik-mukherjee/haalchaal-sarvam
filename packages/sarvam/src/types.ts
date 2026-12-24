@@ -72,6 +72,8 @@ export interface ConverseInput {
   system: string;
   turns: ChatTurn[];
   language: LanguageId;
+  /** Used by Demo Mode's reply templates. The live prompt already has them. */
+  names: { address: string; child: string };
 }
 
 export type EmotionalDistress = "low" | "medium" | "high";

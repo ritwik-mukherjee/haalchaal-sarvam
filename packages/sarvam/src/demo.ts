@@ -1,0 +1,102 @@
+import { chooseIntent, estimateFacts, estimateTriage } from "./demo-understanding.ts";
+import { SarvamCallError } from "./errors.ts";
+import { LANGUAGES, MAYURA_CODES, resolveVoice } from "./languages.ts";
+import { renderReply, replyToEnglish } from "./replies.ts";
+import { DEMO_PRESCRIPTIONS } from "./samples.ts";
+import { type Facts, SCENARIOS, type ScenarioLine } from "./scenarios.ts";
+import {
+  type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type SarvamClient, type ScanInput,
+  type SpeakInput, type Telemetry, type Timed, type TranscribeInput, type TranslateInput, type TriageInput,
+} from "./types.ts";
+
+const scripted = new Map<string, ScenarioLine>();
+const english = new Map<string, string>();
+for (const scenario of SCENARIOS) {
+  english.set(scenario.opening.text, scenario.opening.english);
+  for (const line of scenario.lines) {
+    scripted.set(line.parent.text, line);
+    english.set(line.parent.text, line.parent.english);
+    english.set(line.reply.text, line.reply.english);
+    if (line.facts.story) english.set(line.facts.story.original, line.facts.story.english);
+  }
+}
+
+const mean = (values: number[]) => (values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : null);
+const moodName = (score: number | null) =>
+  score === null ? "Not enough to tell" : score >= 4 ? "Cheerful" : score >= 3.3 ? "Settled" : score >= 2.6 ? "A little low" : "Low";
+
+/** Runs without a key and without any network calls. Every result is marked as simulated. */
+export class DemoSarvamClient implements SarvamClient {
+  readonly mode = "demo" as const;
+
+  private result<T>(model: ModelId, product: string, endpoint: string, data: T): Promise<Timed<T>> {
+    // Latency is 0 because no model ran. The UI shows "simulated" instead of a number.
+    const telemetry: Telemetry = { model, product, endpoint, latencyMs: 0, simulated: true, ok: true };
+    return Promise.resolve({ data, telemetry });
+  }
+
+  transcribe(input: TranscribeInput) {
+    return this.result(MODELS.speechToText, "Saaras v4", "/speech-to-text", {
+      transcript: input.hint?.trim() ?? "", languageCode: LANGUAGES[input.language].code,
+    });
+  }
+
+  speak(input: SpeakInput) {
+    return this.result(MODELS.textToSpeech, "Bulbul v4 Flash", "/text-to-speech", {
+      audioBase64: null, mimeType: "audio/wav", speaker: resolveVoice(input.language, input.speaker).id, languageCode: LANGUAGES[input.language].code,
+    });
+  }
+
+  converse(input: ConverseInput) {
+    const last = input.turns.findLast((t) => t.role === "parent")?.text ?? "";
+    const reply = scripted.get(last)?.reply.text ?? renderReply(input.language, chooseIntent(last), input.names);
+    return this.result(MODELS.conversation, "Sarvam 105B Conversations", "/v2/chat/completions", reply);
+  }
+
+  triage({ state }: TriageInput) {
+    const triage = scripted.get(state.latestUtterance)?.triage ?? estimateTriage(state.latestUtterance);
+    return this.result(MODELS.triage, "Sarvam Prism", "/v2/systemone", structuredClone(triage));
+  }
+
+  extract(input: ExtractInput) {
+    const lines = input.turns.filter((t) => t.role === "parent").map((t) => ({
+      text: t.text, facts: (scripted.get(t.text)?.facts ?? estimateFacts(t.text, input.medicines)) as Facts,
+    }));
+    const facts = lines.map((l) => l.facts);
+    const moodScore = mean(facts.flatMap((f) => f.mood ?? []));
+    const story = facts.find((f) => f.story)?.story;
+    // Later statements replace earlier ones about the same medicine or meal.
+    const medicines = new Map(facts.flatMap((f) => f.medicines ?? []).map((m) => [m.name, m]));
+    const meals = new Map(facts.flatMap((f) => f.meals ?? []).map((m) => [m.meal, m]));
+    const extraction: CallExtraction = {
+      medicines: [...medicines.values()],
+      meals: [...meals.values()],
+      moodScore,
+      moodLabel: facts.findLast((f) => f.moodLabel)?.moodLabel ?? moodName(moodScore),
+      memoryScore: mean(facts.flatMap((f) => f.memory ?? [])),
+      memoryCues: facts.flatMap((f) => f.memoryCues ?? []),
+      summary: facts.flatMap((f) => f.summary ?? []).join(" ") || "A short call. Nothing about medicines, meals or health came up.",
+      highlights: lines.filter((l) => l.facts.highlight).map((l) => l.text).slice(-3),
+      story: story ? { title: story.title, original: story.original, theme: story.theme, era: story.era } : null,
+    };
+    return this.result(MODELS.extraction, "Sarvam 105B", "/v2/chat/completions", extraction);
+  }
+
+  scanPrescription(input: ScanInput) {
+    const sample = input.sampleId ? DEMO_PRESCRIPTIONS[input.sampleId] : undefined;
+    if (!sample) {
+      // Inventing medicines for someone's real prescription would be unsafe.
+      const message = "Demo Mode can only read the sample prescriptions. Add a SARVAM_API_KEY to scan your own.";
+      return Promise.reject(new SarvamCallError(message, {
+        model: MODELS.vision, product: "Sarvam Vision", endpoint: "/doc-ai/v1/job/extract", latencyMs: 0, simulated: true, ok: false, error: message,
+      }));
+    }
+    return this.result(MODELS.vision, "Sarvam Vision", "/doc-ai/v1/job/extract", structuredClone(sample));
+  }
+
+  translate(input: TranslateInput) {
+    const text = input.target === "en-IN" ? english.get(input.text) ?? replyToEnglish(input.text) : null;
+    const wide = !MAYURA_CODES.has(input.target);
+    return this.result(wide ? MODELS.translateWide : MODELS.translate, wide ? "Sarvam Translate" : "Mayura", "/translate", { text, target: input.target });
+  }
+}
