@@ -198,7 +198,7 @@ function ScheduleRow({ m }: { m: Medicine }) {
         <strong className="font-semibold">{m.name}</strong> <span className="text-soft">{m.dosage}</span>
         <p className="text-sm text-soft">{[m.purpose, m.critical && "important", m.source === "vision" && "from a scan", m.endDate && `until ${day(m.endDate)}`].filter(Boolean).join(", ")}</p>
       </div>
-      <p>{m.slots.map((s) => SLOT_LABEL[s]).join(", ")}{FOOD_LABEL[m.food] && <span className="text-soft">, {FOOD_LABEL[m.food]}</span>}</p>
+      <p className="max-sm:flex-1">{m.slots.map((s) => SLOT_LABEL[s]).join(", ")}{FOOD_LABEL[m.food] && <span className="text-soft">, {FOOD_LABEL[m.food]}</span>}</p>
       {asking
         ? <span className="flex gap-2"><Button busy={remove.isPending} onClick={() => remove.mutate()}>Remove</Button><Button kind="secondary" onClick={() => setAsking(false)}>Keep</Button></span>
         : <button type="button" aria-label={`Remove ${m.name}`} className="rounded-lg p-2 text-soft hover:text-critical" onClick={() => setAsking(true)}><Trash2 className="size-5" aria-hidden /></button>}

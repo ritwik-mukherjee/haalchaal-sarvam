@@ -18,16 +18,19 @@
     "dev:web": "npm run dev -w @haalchaal/web",
     "build": "npm run build -w @haalchaal/web",
     "start": "npm run build && npm run start -w @haalchaal/server",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "oxlint --deny-warnings apps packages",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e/tsconfig.json",
+    "lint": "oxlint --deny-warnings apps packages e2e",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
-    "reset": "npm run reset -w @haalchaal/server"
+    "reset": "npm run reset -w @haalchaal/server",
+    "e2e": "npm run build && tsx e2e/run.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
     "concurrently": "^10.1.0",
     "oxlint": "^1.99.0",
+    "playwright-core": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

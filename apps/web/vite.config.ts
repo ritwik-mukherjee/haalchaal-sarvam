@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     port: 5178,
     strictPort: true,
-    proxy: { "/api": `http://127.0.0.1:${process.env.PORT || 8788}` },
+    // Keep the browser's Host header: the API compares it with Origin to block other sites.
+    proxy: { "/api": { target: `http://127.0.0.1:${process.env.PORT || 8788}`, changeOrigin: false } },
   },
 });

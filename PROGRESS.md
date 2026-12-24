@@ -8,8 +8,8 @@
 | M4 Dashboard and navigation | Done |
 | M5 Live call studio | Done |
 | M6 Scanner, memories, trends, alerts | Done |
-| M7 End-to-end verification | Next |
-| M8 README and demo script | |
+| M7 End-to-end verification | Done |
+| M8 README and demo script | Next |
 
 ## Decisions
 
@@ -46,6 +46,7 @@
 - **Leaving a call by navigating away still writes it up**, so an alert is never left without its summary.
 - **Nothing scanned reaches the schedule until the family confirms it.** Names read with under 90% confidence are marked "check closely", and "important" is suggested from the purpose but stays editable.
 - **Three single-measure charts instead of one combined chart**, because percentages and 1 to 5 scores do not share an axis. A table view shows the same data.
+- **The browser suite is a plain script** (`npm run e2e`) using the installed Chrome, so there is no browser download.
 
 ## Checks
 
@@ -55,3 +56,6 @@
 - M4: typecheck, lint and build pass. In Chrome: Today and Settings at 1360 and 390 px, no console errors, no sideways scroll. Language change persists, parent switch and reset work.
 - M5: driven in Chrome. The dizziness scenario plays itself in 55 seconds and raises the alert on the third line. Typed turns, a fake microphone, ending, and leaving mid-call all work.
 - M6: driven in Chrome. Scan, confirm, schedule and dashboard update; own-file refusal in Demo Mode; add and remove medicine; story playback; alert review; charts and table.
+- M7: 97 unit and API tests pass, including one that runs the real server and SDK with only the network replaced. 8 browser flows pass, covering accessibility (axe, WCAG 2.2 AA), sideways scroll at 1360 and 360 px, console errors and a lost server.
+- M7 found and fixed a real bug: in `npm run dev`, Vite's proxy rewrote the Host header and the API rejected every write from the app itself. The browser suite now covers it.
+- M7: with an invalid key, Sarvam's real servers were reached and the app explained the rejection. **A successful live call has not been tested**, because no key was available.
