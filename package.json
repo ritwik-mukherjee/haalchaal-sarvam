@@ -1,0 +1,35 @@
+{
+  "name": "haalchaal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HaalChaal: a voice-first companion that checks in on ageing parents in their own language, built on Sarvam AI.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c yellow,cyan \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm run dev -w @haalchaal/server",
+    "dev:web": "npm run dev -w @haalchaal/web",
+    "build": "npm run build -w @haalchaal/web",
+    "start": "npm run build && npm run start -w @haalchaal/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "oxlint --deny-warnings apps packages",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "reset": "npm run reset -w @haalchaal/server"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "oxlint": "^1.99.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

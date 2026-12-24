@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-*
+.DS_Store
+coverage/
+test-results/
+# Local planning note, not part of the product
+BRIEF.md

@@ -1,0 +1,21 @@
+{
+  "name": "@haalchaal/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "reset": "tsx src/reset.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@haalchaal/sarvam": "^1.0.0",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
+  }
+}
