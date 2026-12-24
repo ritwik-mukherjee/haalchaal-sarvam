@@ -9,7 +9,7 @@
 | M5 Live call studio | Done |
 | M6 Scanner, memories, trends, alerts | Done |
 | M7 End-to-end verification | Done |
-| M8 README and demo script | Next |
+| M8 README and demo script | Done |
 
 ## Decisions
 
@@ -59,3 +59,11 @@
 - M7: 97 unit and API tests pass, including one that runs the real server and SDK with only the network replaced. 8 browser flows pass, covering accessibility (axe, WCAG 2.2 AA), sideways scroll at 1360 and 360 px, console errors and a lost server.
 - M7 found and fixed a real bug: in `npm run dev`, Vite's proxy rewrote the Host header and the API rejected every write from the app itself. The browser suite now covers it.
 - M7: with an invalid key, Sarvam's real servers were reached and the app explained the rejection. **A successful live call has not been tested**, because no key was available.
+- M8: a fresh clone was installed and run by following the README. 97 tests and all 8 browser flows pass there too.
+
+## Still to do by hand
+
+- Add a key and run `npm run check:live`. It calls every model and tests a voice in all 11 languages.
+- Have a native speaker read the prepared lines in `packages/sarvam/src/replies.ts` and `scenarios.ts`. They were written by an AI and have not been reviewed.
+
+ALL_MILESTONES_COMPLETE
