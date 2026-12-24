@@ -4,8 +4,8 @@
 |---|---|
 | M1 Scaffold, schema, seed data | Done |
 | M2 Sarvam package | Done |
-| M3 Backend API | Next |
-| M4 Dashboard and navigation | |
+| M3 Backend API | Done |
+| M4 Dashboard and navigation | Next |
 | M5 Live call studio | |
 | M6 Scanner, memories, trends, alerts | |
 | M7 End-to-end verification | |
@@ -27,8 +27,18 @@
 - **Voices** are typed against the SDK's speaker list. Bulbul v4 Flash has no Malayalam or Odia personas, so those use the Hindi companion voices with the right language code, as Sarvam's docs advise.
 - **The 1972 story is set in a drought year**, because Maharashtra had a severe one. The story is about the evening it finally rained.
 - **A fourth scenario in Tamil** was added for the second parent, to show memory and mood triage.
+- **Turn order is hear, judge, reply, speak.** Prism runs before the conversation model so its decision can steer the reply, and so an alert is saved before anything else can fail.
+- **Alert thresholds are uneven on purpose.** A critical alert needs only 50%, and 30 to 50% still asks for a check. A false alarm costs a phone call; a missed emergency costs far more.
+- **If the conversation model fails mid-call**, a prepared line in the parent's language is used and the screen says so.
+- **Quotes are checked.** A highlight from the 105B summary is dropped if the parent never said it.
+- **"30 days" on a prescription does not end an important or ongoing medicine.** Otherwise the app would silently stop tracking it.
+- **"I missed it" only counts for doses already due**, using the hour in India.
+- **Live scenarios are a real round trip.** Bulbul speaks the parent's line and Saaras transcribes that audio, so one click exercises the full pipeline.
+- **No login, so the server listens on localhost only** and rejects writes from other origins.
+- **Sample prescriptions are real PNG images** marked as samples, so Sarvam Vision reads them for real in Live Mode.
 
 ## Checks
 
 - M1: 6 tests pass (Indian-day maths, 14 seeded days, no future-dated calls, no reseeding). Typecheck, lint and build pass.
 - M2: 59 tests pass. Typecheck and lint pass.
+- M3: 96 tests pass, including model failures mid-call. Server smoke-tested over HTTP on 8788.

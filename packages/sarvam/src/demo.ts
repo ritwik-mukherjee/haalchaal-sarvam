@@ -6,7 +6,7 @@ import { DEMO_PRESCRIPTIONS } from "./samples.ts";
 import { type Facts, SCENARIOS, type ScenarioLine } from "./scenarios.ts";
 import {
   type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type SarvamClient, type ScanInput,
-  type SpeakInput, type Telemetry, type Timed, type TranscribeInput, type TranslateInput, type TriageInput,
+  type SpeakInput, type Telemetry, type Timed, type TranscribeInput, type TranslateInput, type Triage, type TriageInput,
 } from "./types.ts";
 
 const scripted = new Map<string, ScenarioLine>();
@@ -54,7 +54,16 @@ export class DemoSarvamClient implements SarvamClient {
   }
 
   triage({ state }: TriageInput) {
-    const triage = scripted.get(state.latestUtterance)?.triage ?? estimateTriage(state.latestUtterance);
+    const judge = (text: string) => scripted.get(text)?.triage ?? estimateTriage(text);
+    let triage = judge(state.latestUtterance);
+    if (state.callSummary !== undefined) {
+      // Post-call review: judge the whole conversation by its most urgent moment.
+      const urgency = (t: Triage) => t.childAlertUrgency.call_immediately * 2 + t.childAlertUrgency.notify_soon;
+      for (const turn of state.recentTurns.filter((t) => t.role === "parent")) {
+        const candidate = judge(turn.text);
+        if (urgency(candidate) > urgency(triage)) triage = candidate;
+      }
+    }
     return this.result(MODELS.triage, "Sarvam Prism", "/v2/systemone", structuredClone(triage));
   }
 

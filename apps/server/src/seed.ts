@@ -201,8 +201,14 @@ export function seedIfEmpty(db: Db, now: Date = new Date()): boolean {
       "She skipped lunch and said the house feels big.", 0.61,
       "एक आदमी के लिए क्या खाना बनाना, बेटा।", "What is the point of cooking for one person, dear.", "reviewed", "reviewed", sunitaCalls[5]!);
     addAlert.run("seed-alert-3", "raghavan", "memory", "info", "Small recall slip",
-      "Appa asked twice what day it was.", 0.58,
+      "Appa asked twice what day it was.", 0.68,
       "இன்னைக்கு என்ன கிழமை?", "What day is it today?", null, null, raghavanCalls[4]!);
   });
   return true;
+}
+
+/** Deletes everything and restores the sample family. */
+export function resetDatabase(db: Db, now: Date = new Date()): void {
+  db.exec("DELETE FROM parents"); // cascades to every other table
+  seedIfEmpty(db, now);
 }

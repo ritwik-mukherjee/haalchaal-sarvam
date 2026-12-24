@@ -1,0 +1,29 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { createSarvamClient } from "@haalchaal/sarvam";
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { createApp } from "./app.ts";
+import { loadConfig, ROOT } from "./config.ts";
+import { openDatabase } from "./db.ts";
+import { seedIfEmpty } from "./seed.ts";
+
+const config = loadConfig();
+const db = openDatabase(config.dbPath);
+if (seedIfEmpty(db)) console.log("Created the database with a sample family.");
+const sarvam = createSarvamClient(config);
+
+const app = new Hono();
+app.route("/", createApp({ db, sarvam }));
+const dist = resolve(ROOT, "apps/web/dist");
+if (existsSync(dist)) {
+  app.use(serveStatic({ root: dist }));
+  app.get("*", serveStatic({ path: "index.html", root: dist }));
+}
+
+// Local only: the app has no login.
+const server = serve({ fetch: app.fetch, port: config.port, hostname: "127.0.0.1" }, () => {
+  console.log(`HaalChaal server on http://localhost:${config.port} (${sarvam.mode} mode)`);
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.close(() => process.exit(0)));

@@ -1,0 +1,253 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import {
+  LANGUAGE_IDS, LANGUAGES, MODELS, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, SLOTS, TRANSLATE_TARGETS,
+} from "@haalchaal/sarvam";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { CallService, sameMedicine, type TurnInput } from "./calls.ts";
+import { ROOT } from "./config.ts";
+import type { Db } from "./db.ts";
+import { HttpError } from "./http-error.ts";
+import { SEVERITY_ORDER } from "./policy.ts";
+import { Repo } from "./repo.ts";
+import { resetDatabase } from "./seed.ts";
+import { addDays, istDate } from "./time.ts";
+import type { Dashboard, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
+
+const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
+const MAX_UPLOAD = 15 * 1024 * 1024;
+
+const text = (max: number) => z.string().trim().max(max);
+const required = (max: number) => text(max).min(1);
+const parentBody = z.object({
+  name: required(80), calledAs: required(40), relation: required(40), age: z.number().int().min(40).max(120), city: required(60),
+  childName: required(60), childCity: required(60),
+  childTimezone: z.string().refine((tz) => { try { Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }),
+  language: z.enum(LANGUAGE_IDS), voice: z.string(), callTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  conditions: text(400), about: text(1200),
+  contacts: z.array(z.object({ name: required(80), relation: text(80), phone: required(30) })).max(8),
+});
+const medicineFields = {
+  name: required(80), dosage: text(80), purpose: text(120), slots: z.array(z.enum(["morning", "afternoon", "night"])).min(1).transform((s) => SLOTS.filter((x) => s.includes(x))),
+  food: z.enum(["before_food", "after_food", "any"]), critical: z.boolean(),
+};
+const medicineBody = z.object(medicineFields);
+const confirmBody = z.object({ medicines: z.array(z.object({ ...medicineFields, durationDays: z.number().int().min(1).max(3650).nullable() })).min(1).max(30) });
+const turnBody = z.union([
+  z.strictObject({ text: required(2000) }).transform((b): TurnInput => ({ kind: "text", text: b.text })),
+  z.strictObject({ scenarioLine: z.number().int().min(0) }).transform((b): TurnInput => ({ kind: "scenario", line: b.scenarioLine })),
+]);
+
+async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
+  const json = await c.req.json().catch(() => { throw new HttpError(400, "The request was not valid JSON."); });
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new HttpError(400, `Check ${issue?.path.join(" ") || "the request"}: ${issue?.message ?? "not valid"}.`);
+  }
+  return parsed.data;
+}
+
+/** Goes by the file's own bytes, since names and MIME types can be wrong. */
+function documentType(bytes: Uint8Array): string | null {
+  const starts = (...signature: number[]) => signature.every((b, i) => bytes[i] === b);
+  if (starts(0x25, 0x50, 0x44, 0x46)) return "application/pdf";
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x49, 0x49, 0x2a, 0x00) || starts(0x4d, 0x4d, 0x00, 0x2a)) return "image/tiff";
+  return null;
+}
+
+export const samplePath = (id: string) => resolve(ROOT, "apps/server/assets/prescriptions", `${id}.png`);
+
+export function createApp({ db, sarvam, now = () => new Date() }: { db: Db; sarvam: SarvamClient; now?: () => Date }) {
+  const repo = new Repo(db);
+  const calls = new CallService(repo, sarvam, now);
+  const app = new Hono().basePath("/api");
+
+  // There is no login on this local app, so other websites must not be able to post to it.
+  app.use(async (c, next) => {
+    const origin = c.req.header("origin");
+    if (c.req.method !== "GET" && origin && URL.parse(origin)?.host !== c.req.header("host")) throw new HttpError(403, "Requests from other sites are not allowed.");
+    await next();
+  });
+  app.use(bodyLimit({ maxSize: MAX_UPLOAD, onError: () => { throw new HttpError(413, "That file is too large. The limit is 15 MB."); } }));
+
+  app.onError((error, c) => {
+    if (error instanceof HttpError) return c.json({ error: { message: error.message, retryable: false } }, error.status);
+    if (error instanceof SarvamCallError) return c.json({ error: { message: error.message, retryable: error.retryable } }, 502);
+    console.error(error);
+    return c.json({ error: { message: "Something went wrong on the server. Try again.", retryable: true } }, 500);
+  });
+  app.notFound((c) => c.json({ error: { message: "Not found.", retryable: false } }, 404));
+
+  app.get("/status", (c) => c.json({
+    mode: sarvam.mode,
+    models: [
+      { id: MODELS.speechToText, product: "Saaras v4", role: "Hears the parent" },
+      { id: MODELS.triage, product: "Sarvam Prism", role: "Judges risk on every turn" },
+      { id: MODELS.conversation, product: "Sarvam 105B Conversations", role: "Holds the conversation" },
+      { id: MODELS.textToSpeech, product: "Bulbul v4 Flash", role: "Speaks the reply" },
+      { id: MODELS.extraction, product: "Sarvam 105B", role: "Writes up the call" },
+      { id: MODELS.translate, product: "Mayura", role: "Translates for the family" },
+      { id: MODELS.translateWide, product: "Sarvam Translate", role: "Covers the other scheduled languages" },
+      { id: MODELS.vision, product: "Sarvam Vision", role: "Reads prescriptions" },
+    ],
+  } satisfies Status));
+
+  // Parents
+
+  app.get("/parents", (c) => c.json(repo.parents()));
+  app.put("/parents/:id", async (c) => {
+    const { id } = repo.parent(c.req.param("id"));
+    const input = await body(c, parentBody);
+    return c.json(repo.saveParent({ ...input, id, voice: resolveVoice(input.language, input.voice).id }));
+  });
+  app.get("/parents/:id/dashboard", (c) => {
+    const parent = repo.parent(c.req.param("id"));
+    const date = istDate(now());
+    const items = repo.doses(parent.id, date);
+    const latestCall = repo.latestCall(parent.id);
+    const today = repo.trends(parent.id, date, 1)[0]!;
+    const current = latestCall?.date === date ? latestCall.extraction : null;
+    return c.json({
+      date, parent, checkedInToday: current !== null,
+      medicines: { taken: items.filter((i) => i.status === "taken").length, total: items.length, items },
+      meals: repo.meals(parent.id, date),
+      mood: today.mood === null ? null : { score: today.mood, label: current?.moodLabel ?? "" },
+      memory: today.memory === null ? null : { score: today.memory, cues: current?.memoryCues ?? [] },
+      openAlerts: repo.alerts(parent.id).filter((a) => !a.resolution).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]),
+      latestCall,
+    } satisfies Dashboard);
+  });
+  app.get("/parents/:id/trends", (c) => {
+    const parent = repo.parent(c.req.param("id"));
+    const days = z.coerce.number().int().min(7).max(90).catch(14).parse(c.req.query("days"));
+    return c.json({ days: repo.trends(parent.id, istDate(now()), days) } satisfies Trends);
+  });
+
+  // Medicines
+
+  app.get("/parents/:id/medicines", (c) => c.json(repo.medicines(repo.parent(c.req.param("id")).id, istDate(now()))));
+  app.post("/parents/:id/medicines", async (c) => {
+    const parent = repo.parent(c.req.param("id"));
+    const input = await body(c, medicineBody);
+    const today = istDate(now());
+    if (repo.medicines(parent.id, today).some((m) => m.name.toLowerCase() === input.name.toLowerCase())) throw new HttpError(409, `${input.name} is already on the schedule.`);
+    return c.json(repo.addMedicine({ ...input, parentId: parent.id, source: "manual", startDate: today, endDate: null }), 201);
+  });
+  app.delete("/medicines/:id", (c) => {
+    repo.removeMedicine(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  // Calls
+
+  app.get("/scenarios", (c) => c.json(SCENARIOS.map(({ id, parentId, title, description, language, lines }) => ({ id, parentId, title, description, language, languageLabel: LANGUAGES[language].label, lines: lines.length }))));
+  app.post("/calls", async (c) => {
+    const input = await body(c, z.object({ parentId: z.string(), scenarioId: z.string().nullish() }));
+    return c.json(await calls.start(input.parentId, input.scenarioId ?? null), 201);
+  });
+  app.get("/calls/:id", (c) => {
+    const id = c.req.param("id");
+    return c.json({ call: repo.record(id), turns: repo.turns(id) });
+  });
+  app.post("/calls/:id/turns", async (c) => {
+    if (!c.req.header("content-type")?.startsWith("multipart/form-data")) return c.json(await calls.takeTurn(c.req.param("id"), await body(c, turnBody)));
+    const form = await c.req.formData().catch(() => { throw new HttpError(400, "The recording did not arrive properly. Try again."); });
+    const audio = form.get("audio");
+    const hint = form.get("hint");
+    if (!(audio instanceof File) || !/^(audio|video)\//.test(audio.type)) throw new HttpError(415, "That is not an audio recording.");
+    if (audio.size < 1000) throw new HttpError(422, "That recording was too short to hear. Hold on a little longer.");
+    return c.json(await calls.takeTurn(c.req.param("id"), {
+      kind: "audio", audio: new Uint8Array(await audio.arrayBuffer()), mimeType: audio.type, ...(typeof hint === "string" && hint.trim() ? { hint: hint.slice(0, 2000) } : {}),
+    }));
+  });
+  app.post("/calls/:id/end", async (c) => c.json(await calls.end(c.req.param("id"))));
+
+  // Alerts
+
+  app.get("/parents/:id/alerts", (c) => c.json(repo.alerts(repo.parent(c.req.param("id")).id)));
+  app.post("/alerts/:id/resolve", async (c) => {
+    const { resolution } = await body(c, z.object({ resolution: z.enum(["reviewed", "called"]) }));
+    return c.json(repo.resolveAlert(c.req.param("id"), resolution, now().toISOString()));
+  });
+
+  // Memories
+
+  app.get("/parents/:id/memories", (c) => c.json(repo.memories(repo.parent(c.req.param("id")).id)));
+  app.post("/memories/:id/speech", async (c) => {
+    const memory = repo.memory(c.req.param("id"));
+    const parent = repo.parent(memory.parentId);
+    const speaker = memory.language === parent.language ? parent.voice : LANGUAGES[memory.language].voices[0].id;
+    const { data, telemetry } = await sarvam.speak({ text: memory.original, language: memory.language, speaker });
+    return c.json({ audio: data, telemetry });
+  });
+  app.post("/memories/:id/translate", async (c) => {
+    const { target } = await body(c, z.object({ target: z.enum(TRANSLATE_TARGETS.map((t) => t.code)) }));
+    const memory = repo.memory(c.req.param("id"));
+    const source = LANGUAGES[memory.language].code;
+    const known = source === target ? memory.original : memory.translations[target];
+    if (known) return c.json({ text: known, telemetry: null });
+    const { data, telemetry } = await sarvam.translate({ text: memory.original, source, target });
+    if (!data.text) throw new HttpError(409, "Demo Mode has only the English translation. Add a SARVAM_API_KEY for the other languages.");
+    repo.saveTranslation(memory.id, target, data.text);
+    return c.json({ text: data.text, telemetry });
+  });
+
+  // Prescriptions
+
+  app.get("/samples/prescriptions/:id", async (c) => {
+    const sample = SAMPLES.find((s) => s === c.req.param("id"));
+    if (!sample) throw new HttpError(404, "That sample does not exist.");
+    return c.body(new Uint8Array(await readFile(samplePath(sample))), 200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+  });
+  app.post("/parents/:id/prescriptions/scan", async (c) => {
+    const parent = repo.parent(c.req.param("id"));
+    let file: Uint8Array, filename: string, sampleId: string | undefined;
+    if (c.req.header("content-type")?.startsWith("multipart/form-data")) {
+      const upload = (await c.req.formData().catch(() => null))?.get("file");
+      if (!(upload instanceof File)) throw new HttpError(400, "Choose a photo or PDF first.");
+      file = new Uint8Array(await upload.arrayBuffer());
+      filename = upload.name;
+    } else {
+      sampleId = (await body(c, z.object({ sampleId: z.enum(SAMPLES) }))).sampleId;
+      file = new Uint8Array(await readFile(samplePath(sampleId)));
+      filename = `${sampleId}.png`;
+    }
+    const mimeType = documentType(file);
+    if (!mimeType) throw new HttpError(415, "Use a PDF, PNG, JPEG or TIFF file.");
+    const { data, telemetry } = await sarvam.scanPrescription({ file, filename, mimeType, ...(sampleId ? { sampleId } : {}) });
+    const id = repo.addPrescription(parent.id, filename, data, telemetry, now().toISOString());
+    return c.json({ id, scan: data, telemetry } satisfies PrescriptionResult);
+  });
+  app.post("/prescriptions/:id/confirm", async (c) => {
+    const id = c.req.param("id");
+    const { parentId, status } = repo.prescription(id);
+    if (status === "confirmed") throw new HttpError(409, "This prescription has already been added.");
+    const { medicines } = await body(c, confirmBody);
+    const today = istDate(now());
+    const added: Medicine[] = [], updated: Medicine[] = [];
+    repo.atomically(() => {
+      for (const { durationDays, ...m } of medicines) {
+        const existing = repo.medicines(parentId, today).find((x) => sameMedicine(x.name, m.name));
+        // "30 days" on a repeat prescription is a refill, not an end date. An important or
+        // ongoing medicine must never silently drop off the schedule.
+        const ongoing = m.critical || existing?.endDate === null;
+        const endDate = durationDays && !ongoing ? addDays(today, durationDays - 1) : null;
+        if (existing) updated.push(repo.updateMedicine({ ...existing, ...m, name: existing.name, source: "vision", endDate }));
+        else added.push(repo.addMedicine({ ...m, parentId, source: "vision", startDate: today, endDate }));
+      }
+      repo.confirmPrescription(id);
+    });
+    return c.json({ added, updated });
+  });
+
+  app.post("/reset", (c) => {
+    resetDatabase(db, now());
+    return c.json({ ok: true });
+  });
+  return app;
+}

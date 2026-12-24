@@ -6,7 +6,7 @@ export * from "./types.ts";
 export * from "./languages.ts";
 export { SarvamCallError } from "./errors.ts";
 export { SCENARIOS, type Scenario, type ScenarioLine } from "./scenarios.ts";
-export { openingLine } from "./replies.ts";
+export { openingLine, renderReply, type Intent } from "./replies.ts";
 export { DEMO_PRESCRIPTIONS } from "./samples.ts";
 export { LiveSarvamClient } from "./live.ts";
 export { DemoSarvamClient } from "./demo.ts";
