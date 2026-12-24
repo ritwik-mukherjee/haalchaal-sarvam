@@ -6,8 +6,8 @@
 | M2 Sarvam package | Done |
 | M3 Backend API | Done |
 | M4 Dashboard and navigation | Done |
-| M5 Live call studio | Next |
-| M6 Scanner, memories, trends, alerts | |
+| M5 Live call studio | Done |
+| M6 Scanner, memories, trends, alerts | Next |
 | M7 End-to-end verification | |
 | M8 README and demo script | |
 
@@ -41,6 +41,9 @@
 - **Chart colours were run through a contrast and colour-blindness validator**, not chosen by eye.
 - **Seeded "today" always has a finished call**, even before the 2 pm call time, so a fresh install never opens on an empty dashboard. Before lunchtime in India the seeded lunch is therefore early.
 - **Calls are started by hand.** The call time is saved but there is no scheduler or phone line, and Settings says so.
+- **Recording stops after 2.2 seconds of silence**, longer than usual because older speakers pause mid-sentence, and always before Saaras's 30 second limit.
+- **In Demo Mode the browser's own speech recognition listens**, and the screen warns that it may send audio to the browser maker's service.
+- **Leaving a call by navigating away still writes it up**, so an alert is never left without its summary.
 
 ## Checks
 
@@ -48,3 +51,4 @@
 - M2: 59 tests pass. Typecheck and lint pass.
 - M3: 96 tests pass, including model failures mid-call. Server smoke-tested over HTTP on 8788.
 - M4: typecheck, lint and build pass. In Chrome: Today and Settings at 1360 and 390 px, no console errors, no sideways scroll. Language change persists, parent switch and reset work.
+- M5: driven in Chrome. The dizziness scenario plays itself in 55 seconds and raises the alert on the third line. Typed turns, a fake microphone, ending, and leaving mid-call all work.

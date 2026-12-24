@@ -99,7 +99,11 @@ export class CallService {
     const parent = this.repo.parent(call.parentId);
     const run = new Run();
     const { text, parentAudio } = await this.hear(call, parent, input, run);
-    if (!text) throw new HttpError(422, "We couldn't hear anything. Try again, a little closer to the microphone.");
+    if (!text) {
+      throw new HttpError(422, this.sarvam.mode === "demo"
+        ? "We couldn't hear anything. Demo Mode relies on your browser to recognise speech, and not every browser can. Try again, or type instead."
+        : "We couldn't hear anything. Try again, a little closer to the microphone.");
+    }
 
     const today = istDate(this.now());
     const medicines = this.repo.medicines(parent.id, today);

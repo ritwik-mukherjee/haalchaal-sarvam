@@ -10,6 +10,7 @@ import { queryClient } from "./api.ts";
 import { Shell } from "./components/Shell.tsx";
 import { buttonClass, PageTitle } from "./components/ui.tsx";
 import "./index.css";
+import { Call } from "./pages/Call.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Today } from "./pages/Today.tsx";
 
@@ -22,6 +23,7 @@ createRoot(document.getElementById("root")!).render(
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Today />} />
+            <Route path="call" element={<Call />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<NotFound />} />
           </Route>
