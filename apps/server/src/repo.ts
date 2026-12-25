@@ -5,7 +5,7 @@ import { HttpError } from "./http-error.ts";
 import { type AlertDraft, SEVERITY_ORDER } from "./policy.ts";
 import type { FamilyCallRow } from "./family.ts";
 import { dateRange, istDate } from "./time.ts";
-import type { Ask, CallRecord, Contact, DoseItem, FamilyMessage, LiveCall, MealItem, Medicine, Memory, Parent, ReplyCheck, StoredAlert, TalkingPoint, TrendDay, Turn } from "./types.ts";
+import type { Ask, CallRecord, Contact, DoctorData, DoseItem, FamilyMessage, LiveCall, MealItem, Medicine, Memory, Parent, ReplyCheck, StoredAlert, TalkingPoint, TrendDay, Turn } from "./types.ts";
 
 type Row = Record<string, any>;
 const parse = <T>(json: string | null): T | null => (json === null ? null : (JSON.parse(json) as T));
@@ -84,6 +84,9 @@ export class Repo {
       })))
       .sort((a, b) => order[a.slot] - order[b.slot]);
   }
+  dosesBetween = (parentId: string, from: string, to: string): DoctorData["doses"] =>
+    this.all("SELECT medicine_id,date,slot,status FROM doses WHERE parent_id=? AND date BETWEEN ? AND ? ORDER BY date,rowid", parentId, from, to)
+      .map((r) => ({ medicineId: r.medicine_id, date: r.date, slot: r.slot, status: r.status }));
   /** Slots of one medicine that some other call has already recorded for that day. */
   reportedSlots = (medicineId: string, date: string, exceptCallId: string): Slot[] =>
     this.all("SELECT slot FROM doses WHERE medicine_id=? AND date=? AND (call_id IS NULL OR call_id<>?)", medicineId, date, exceptCallId).map((r) => r.slot as Slot);

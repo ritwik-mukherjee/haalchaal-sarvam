@@ -18,7 +18,7 @@ import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
 import { addDays, istDate } from "./time.ts";
 import { drift } from "./trend.ts";
-import type { AlertEvent, Dashboard, FamilyCalls, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
+import type { AlertEvent, Dashboard, DoctorData, FamilyCalls, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
 
 const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
 /** The names this computer answers to. The server also listens on 127.0.0.1 only (main.ts). */
@@ -27,6 +27,8 @@ const MAX_UPLOAD = 15 * 1024 * 1024;
 /** Keeps a quiet connection open through proxies, and finds out when the other end has gone. */
 const PING_MS = 25_000;
 const MAX_ALIASES = 8;
+/** The page for the doctor covers the same two weeks as Trends. */
+const DOCTOR_DAYS = 14;
 /** A paper older than this was probably dated wrongly, or misread. Its courses are counted from today. */
 const PAPER_DAYS = 90;
 
@@ -211,6 +213,16 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const days = z.coerce.number().int().min(7).max(90).catch(14).parse(c.req.query("days"));
     const trend = repo.trends(parent.id, istDate(now()), days);
     return c.json({ days: trend, direction: { mood: drift(trend.map((d) => d.mood)), memory: drift(trend.map((d) => d.memory)) } } satisfies Trends);
+  });
+
+  app.get("/parents/:id/doctor", (c) => {
+    const { id } = repo.parent(c.req.param("id"));
+    const to = istDate(now()), from = addDays(to, 1 - DOCTOR_DAYS);
+    const within = (date: string) => date >= from && date <= to;
+    return c.json({
+      from, to, medicines: repo.medicines(id, to), doses: repo.dosesBetween(id, from, to),
+      calls: repo.recentCalls(id, 500).filter((call) => within(call.date)), alerts: repo.alerts(id).filter((a) => within(istDate(new Date(a.createdAt)))),
+    } satisfies DoctorData);
   });
 
   // The family's side: real calls, things asked for, and messages to read out

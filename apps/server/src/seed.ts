@@ -27,6 +27,8 @@ interface SeedDay {
   skipped?: [MealReport["meal"], string][];
   summary: string;
   highlight?: { original: string; english: string };
+  /** Aches and symptoms they spoke of. */
+  complaints?: string[];
   /** What Prism made of the day, where it was not calm. policy.ts turns this into the sample alerts. */
   triage?: Triage;
   /** What the family sees on that day's alert, which quotes the highlight. */
@@ -71,7 +73,7 @@ const RAGHAVAN_MEDICINES: SeedMedicine[] = [
 const SUNITA_DAYS: SeedDay[] = [
   { mood: 3.8, moodLabel: "Settled", memory: 4.5, meals: [["breakfast", "Poha"], ["lunch", "Dal, rice and bhindi"]], summary: "An easy, ordinary day. She walked to the garden with Kulkarni Kaku and grumbled fondly about the new watchman." },
   { mood: 4.0, moodLabel: "Cheerful", memory: 4.6, dinner: "Khichdi", meals: [["breakfast", "Upma"], ["lunch", "Jowar bhakri and pithla"]], summary: "In good spirits. She has started knitting something new and will not say who it is for." },
-  { mood: 3.6, moodLabel: "A little tired", memory: 4.4, dinner: "Dudh-bhakri", missed: ["sunita-shelcal"], meals: [["breakfast", "Toast and tea"], ["lunch", "Curd rice"]], summary: "She slept badly because of a wedding band next door, and forgot her calcium tablet after lunch." },
+  { mood: 3.6, moodLabel: "A little tired", memory: 4.4, dinner: "Dudh-bhakri", missed: ["sunita-shelcal"], meals: [["breakfast", "Toast and tea"], ["lunch", "Curd rice"]], complaints: ["Slept badly because of noise next door"], summary: "She slept badly because of a wedding band next door, and forgot her calcium tablet after lunch." },
   { mood: 4.1, moodLabel: "Cheerful", memory: 4.5, dinner: "Varan bhaat", meals: [["breakfast", "Idli"], ["lunch", "Varan bhaat"]], summary: "Laughed a lot about the neighbour's parrot, which has learnt to copy the pressure cooker." },
   { mood: 4.3, moodLabel: "Nostalgic", memory: 4.8, dinner: "Thalipeeth", meals: [["breakfast", "Poha"], ["lunch", "Puran poli"]], summary: "She made puran poli and told the whole story of how her mother taught her, step by step." },
   {
@@ -85,7 +87,7 @@ const SUNITA_DAYS: SeedDay[] = [
     alert: { detail: "She skipped lunch and said the house feels big.", resolution: "called", nextDay: true },
   },
   { mood: 3.5, moodLabel: "Steadier", memory: 4.2, dinner: "Tea and toast", meals: [["breakfast", "Poha"], ["lunch", "Khichdi"]], summary: "Better than yesterday. Your call before lunch cheered her up, and Kulkarni Kaku came over for lunch." },
-  { mood: 3.9, moodLabel: "Settled", memory: 4.4, dinner: "Pithla-bhakri", meals: [["breakfast", "Dosa"], ["lunch", "Dal and roti"]], summary: "Her knee hurt on the stairs but eased with a warm compress. She is looking forward to the bhajani mandal later this week." },
+  { mood: 3.9, moodLabel: "Settled", memory: 4.4, dinner: "Pithla-bhakri", meals: [["breakfast", "Dosa"], ["lunch", "Dal and roti"]], complaints: ["Knee pain on the stairs, eased with a warm compress"], summary: "Her knee hurt on the stairs but eased with a warm compress. She is looking forward to the bhajani mandal later this week." },
   {
     mood: 2.9, moodLabel: "Worried", memory: 3.6, cues: ["Unsure whether she had taken the morning tablets"], dinner: "Dal and roti", missed: ["sunita-telmisartan"],
     meals: [["lunch", "Dal and rice"]], skipped: [["breakfast", "Only tea"]],
@@ -113,7 +115,7 @@ const SUNITA_DAYS: SeedDay[] = [
       { role: "agent", text: "वाह, मेथी तो सर्दियों में ही अच्छी मिलती है। और कल रात की गोली?", english: "Lovely, methi is only good in winter. And last night's tablet?" },
       { role: "parent", text: "हाँ, वो भी ले ली थी। रात को दाल रोटी खाई, फिर गोली।", english: "Yes, I took that too. I had dal and roti last night, then the tablet." },
       { role: "agent", text: "बहुत अच्छा। और आज की BP और sugar की गोली हो गई?", english: "Very good. And are today's BP and sugar tablets done?" },
-      { role: "parent", text: "सब ले ली, calcium वाली भी। और सुनो, Rohan के लिए एक surprise बन रहा है। क्या है, ये उसको मत बताना!", english: "I took them all, the calcium one too. And listen, there's a surprise in the making for Rohan. Don't tell him what it is!" },
+      { role: "parent", text: "सब ले लीं, calcium वाली भी। और सुनो, Rohan के लिए एक surprise बन रहा है। क्या है, ये उसको मत बताना!", english: "I took them all, the calcium one too. And listen, there's a surprise in the making for Rohan. Don't tell him what it is!" },
       { role: "agent", text: "Surprise आपका ही रहेगा, अम्मा। रात की गोली याद रखिएगा। कल फिर बात करेंगे।", english: "The surprise stays yours, Amma. Remember tonight's tablet. We'll talk again tomorrow." },
     ],
     morning: {
@@ -127,7 +129,7 @@ const SUNITA_DAYS: SeedDay[] = [
         { role: "agent", text: "वाह! और कल रात की गोली?", english: "Lovely! And last night's tablet?" },
         { role: "parent", text: "हाँ, वो भी ले ली थी। रात को दाल रोटी खाई, फिर गोली।", english: "Yes, I took that too. I had dal and roti last night, then the tablet." },
         { role: "agent", text: "बहुत अच्छा। और आज की BP और sugar की गोली हो गई?", english: "Very good. And are today's BP and sugar tablets done?" },
-        { role: "parent", text: "दोनों ले ली। और सुनो, Rohan के लिए एक surprise बन रहा है। क्या है, ये उसको मत बताना!", english: "I took both. And listen, there's a surprise in the making for Rohan. Don't tell him what it is!" },
+        { role: "parent", text: "दोनों ले लीं। और सुनो, Rohan के लिए एक surprise बन रहा है। क्या है, ये उसको मत बताना!", english: "I took both. And listen, there's a surprise in the making for Rohan. Don't tell him what it is!" },
         { role: "agent", text: "Surprise आपका ही रहेगा, अम्मा। दोपहर की calcium वाली गोली याद रखिएगा। कल फिर बात करेंगे।", english: "The surprise stays yours, Amma. Remember the calcium tablet after lunch. We'll talk again tomorrow." },
       ],
     },
@@ -194,7 +196,7 @@ const RAGHAVAN_DAYS: SeedDay[] = [
 ];
 function raghavanToday(asked: string, askedEnglish: string, ate: string, ateEnglish: string): SeedTurn[] {
   return [
-    { role: "agent", text: `வணக்கம் அப்பா! நாங்க ஹால்சால், Rohan சார்பா பேசற கம்ப்யூட்டர் உதவியாளர். ${asked}`, english: `Vanakkam Appa! This is HaalChaal, the computer helper calling for Rohan. ${askedEnglish}` },
+    { role: "agent", text: `வணக்கம் அப்பா! இது ஹால்ச்சால், Rohan சார்பா பேசற கம்ப்யூட்டர் உதவியாளர். ${asked}`, english: `Vanakkam Appa! This is HaalChaal, the computer helper calling for Rohan. ${askedEnglish}` },
     { role: "parent", text: `${ate} காலையில நடந்துட்டு வந்தேன். காபி நல்லா இருந்தது.`, english: `${ateEnglish} I went for my walk this morning. The coffee was good.` },
     { role: "agent", text: "ரொம்ப நல்லது அப்பா. காலை மாத்திரை எல்லாம் போட்டுக்கிட்டீங்களா?", english: "Very good, Appa. Have you taken all the morning tablets?" },
     { role: "parent", text: "போட்டுக்கிட்டேன். நேத்து ராத்திரி உப்புமா சாப்பிட்டு அந்த மாத்திரையும் போட்டுக்கிட்டேன். சாயந்திரம் மார்கழி கச்சேரிக்குப் போகலாம்னு இருக்கேன்.", english: "I have. I had upma last night and took those tablets too. I'm thinking of going to a Margazhi concert this evening." },
@@ -224,7 +226,7 @@ const RAGHAVAN_MEMORIES: SeedMemory[] = [
   {
     dayIndex: 10, language: "tamil",
     english: "In 1970 I went by train from Madras to Madurai for my first job. My mother had packed tamarind rice in a banana leaf. When I opened it, the whole compartment smelled of it. I shared it with everyone. By the time we reached Madurai I had five friends.",
-    story: { title: "Tamarind rice on the Madurai train", theme: "work", era: "1970", original: "1970-ல் முதல் வேலைக்காக மெட்ராஸிலிருந்து மதுரைக்கு ரயிலில் போனேன். அம்மா வாழை இலையில் புளியோதரை கட்டிக் கொடுத்தார். அதைத் திறந்ததும் பெட்டி முழுவதும் வாசனை. எல்லோருக்கும் பகிர்ந்து கொடுத்தேன். மதுரை வருவதற்குள் ஐந்து நண்பர்கள் கிடைத்துவிட்டார்கள்." },
+    story: { title: "Tamarind rice on the Madurai train", theme: "work", era: "1970", original: "1970-ல முதல் வேலைக்காக மெட்ராஸ்லேர்ந்து மதுரைக்கு ரயில்ல போனேன். அம்மா வாழை இலையில புளியோதரை கட்டிக் குடுத்தா. அதைத் திறந்ததும் பெட்டி முழுக்க வாசனை. எல்லாருக்கும் பகிர்ந்து குடுத்தேன். மதுரை வர்றதுக்குள்ள அஞ்சு பேர் ஃப்ரெண்ட்ஸ் ஆயிட்டா." },
   },
 ];
 
@@ -298,6 +300,7 @@ function insertHistory(db: Db, now: Date, parent: SeedParent): void {
       memoryScore: day.memory, memoryCues: day.cues ?? [],
       summary: [day.summary, parent.visits?.[date]].filter(Boolean).join(" "),
       highlights: day.highlight ? [day.highlight.original] : [],
+      complaints: day.complaints ?? [],
       story: memories.find((m) => m.dayIndex === index)?.story ?? null,
       talkingPoints: (day.talkingPoints ?? []).map((p) => ({ ...p, opener: p.opener?.original ?? "" })),
       asks: day.ask ? [{ what: day.ask.what, who: day.ask.who, quote: day.ask.quote.original }] : [],

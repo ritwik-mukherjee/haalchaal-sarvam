@@ -115,6 +115,16 @@ export interface TrendDay {
   /** From the day's last finished call. */
   callId: string | null; label: string | null; summary: string | null; quote: Bilingual | null; meals: MealItem[];
 }
+/** Everything the page for the doctor is written from. GET /api/parents/:id/doctor */
+export interface DoctorData {
+  from: string; to: string;
+  medicines: Medicine[];
+  /** Every dose spoken about in that time, oldest first. */
+  doses: { medicineId: string; date: string; slot: Slot; status: "taken" | "missed" }[];
+  /** Finished calls in that time, newest first. */
+  calls: CallRecord[];
+  alerts: StoredAlert[];
+}
 export type Direction = "rising" | "steady" | "falling";
 export interface Trends {
   days: TrendDay[];

@@ -72,7 +72,7 @@ export const SCENARIOS: Scenario[] = [
           talkingPoints: [{ topic: "Poha with peanuts", why: "She made it for breakfast.", opener: { text: "अम्मा, आपका मूँगफली वाला पोहा कैसे बनता है?", english: "Amma, how do you make your poha with peanuts?" } }] },
       },
       {
-        parent: { text: "हाँ हाँ, दोनों ले ली। Telma भी और Glycomet भी। Pill box में देख के ली।", english: "Yes yes, I took both. Telma and Glycomet. I checked the pill box." },
+        parent: { text: "हाँ हाँ, दोनों ले लीं। Telma भी और Glycomet भी। Pill box में देख के लीं।", english: "Yes yes, I took both. Telma and Glycomet. I checked the pill box." },
         reply: { text: "बहुत बढ़िया, अम्मा। Pill box वाली आदत अच्छी है। आज का क्या plan है?", english: "Very good, Amma. The pill box is a good habit. What is the plan for today?" },
         triage: triage(0.01, 0.02, [0.97, 0.02, 0.01], [0.97, 0.02, 0.01], [0.95, 0.04, 0.007, 0.003]),
         facts: { medicines: [took("Telmisartan"), took("Metformin")], mood: 4.3, memory: 4.7, memoryCues: ["Named both morning tablets without help"], summary: "Both morning tablets were taken, and she named them without help." },
@@ -109,7 +109,7 @@ export const SCENARIOS: Scenario[] = [
       },
       {
         parent: { text: "अरे, BP की गोली तो भूल ही गई। सुबह से सफ़ाई में लगी थी।", english: "Oh, I completely forgot the BP tablet. I've been busy cleaning since morning." },
-        reply: { text: "कोई बात नहीं, हो जाता है। बस छूटी हुई गोली के बदले double मत लीजिएगा। अभी चक्कर या कमज़ोरी तो नहीं लग रही?", english: "Never mind, it happens. Just don't take a double dose to make up for the missed tablet. You're not feeling dizzy or weak right now, are you?" },
+        reply: { text: "कोई बात नहीं, हो जाता है। बस छूटी हुई गोली के बदले double dose मत लीजिएगा। अभी चक्कर या कमज़ोरी तो नहीं लग रही?", english: "Never mind, it happens. Just don't take a double dose to make up for the missed tablet. You're not feeling dizzy or weak right now, are you?" },
         triage: triage(0.29, 0.96, [0.68, 0.28, 0.04], [0.79, 0.19, 0.02], [0.03, 0.18, 0.71, 0.08]),
         facts: { medicines: [{ name: "Telmisartan", status: "missed", note: "Forgot while cleaning" }], mood: 2.8, memory: 3.8, memoryCues: ["Forgot the morning blood pressure tablet"], summary: "She forgot her blood pressure tablet (Telmisartan) this morning.",
           talkingPoints: [{ topic: "Her big clean", why: "She had been busy with it since morning.", opener: { text: "अम्मा, सफ़ाई में कोई पुरानी चीज़ मिली क्या?", english: "Amma, did any old things turn up while you were cleaning?" } }] },
@@ -155,11 +155,11 @@ export const SCENARIOS: Scenario[] = [
         },
       },
       {
-        parent: { text: "रागावली? तिने गरम गरम कांदा भजी केली! आणि हो, दुपारची कॅल्शियमची गोळी घेतली मी, काळजी करू नकोस.", english: "Cross? She made piping hot onion bhajiyas! And yes, I've taken my afternoon calcium tablet, don't worry." },
-        reply: { text: "कांदा भजी आणि पाऊस, यापेक्षा छान काय असणार! ही गोष्ट जपून ठेवू, अम्मा. उद्या परत बोलूया.", english: "Onion bhajiyas and rain, what could be better! We'll keep this story safe, Amma. Let's talk again tomorrow." },
+        parent: { text: "रागावली? तिने गरम गरम कांदा भजी केली! आणि हो, दुपारची कॅल्शियमची गोळी घेतली मी, काळजी करू नकोस.", english: "Cross? She made piping hot onion bhaji! And yes, I've taken my afternoon calcium tablet, don't worry." },
+        reply: { text: "कांदा भजी आणि पाऊस, यापेक्षा छान काय असणार! ही गोष्ट जपून ठेवू, अम्मा. उद्या परत बोलूया.", english: "Onion bhaji and rain, what could be better! We'll keep this story safe, Amma. Let's talk again tomorrow." },
         triage: triage(0.01, 0.02, [0.97, 0.02, 0.01], [0.97, 0.02, 0.01], [0.94, 0.05, 0.007, 0.003]),
         facts: { medicines: [took("Shelcal")], mood: 4.7, memory: 4.8, highlight: true, summary: "Her afternoon calcium tablet is done.",
-          talkingPoints: [{ topic: "Her mother's onion bhajiyas", why: "They were waiting, piping hot, when everyone came home soaked.", opener: { text: "अम्मा, आजीची कांदा भजी कशी असायची?", english: "Amma, what were Grandma's onion bhajiyas like?" } }] },
+          talkingPoints: [{ topic: "Her mother's onion bhaji", why: "It was waiting, piping hot, when everyone came home soaked.", opener: { text: "अम्मा, आजीची कांदा भजी कशी असायची?", english: "Amma, what was Grandma's onion bhaji like?" } }] },
       },
     ],
   },
@@ -170,7 +170,7 @@ export const SCENARIOS: Scenario[] = [
     description: "Missing his grandson, and a question asked again.",
     language: "tamil",
     parentVoice: "vijay_ta_narration",
-    opening: { text: "வணக்கம் அப்பா! நாங்க ஹால்சால், Rohan சார்பா பேசற கம்ப்யூட்டர் உதவியாளர். இன்னைக்கு எப்படி இருக்கீங்க?", english: "Vanakkam Appa! This is HaalChaal, the computer helper calling for Rohan. How are you today?" },
+    opening: { text: "வணக்கம் அப்பா! இது ஹால்ச்சால், Rohan சார்பா பேசற கம்ப்யூட்டர் உதவியாளர். இன்னைக்கு எப்படி இருக்கீங்க?", english: "Vanakkam Appa! This is HaalChaal, the computer helper calling for Rohan. How are you today?" },
     lines: [
       {
         parent: { text: "நல்லா இருக்கேன். காலையில இட்லி சாப்பிட்டேன், மாத்திரையும் போட்டுக்கிட்டேன். இன்னைக்கு என்ன கிழமை?", english: "I'm fine. I had idli in the morning, and took my tablets too. What day is it today?" },
@@ -202,7 +202,7 @@ export const SCENARIOS: Scenario[] = [
     language: "tamil",
     parentVoice: "vijay_ta_narration",
     deliversMessage: true,
-    opening: { text: "வணக்கம் அப்பா! நாங்க ஹால்சால், Rohan சார்பா பேசற கம்ப்யூட்டர் உதவியாளர். இன்னைக்கு எப்படி இருக்கீங்க?", english: "Vanakkam Appa! This is HaalChaal, the computer helper calling for Rohan. How are you today?" },
+    opening: { text: "வணக்கம் அப்பா! இது ஹால்ச்சால், Rohan சார்பா பேசற கம்ப்யூட்டர் உதவியாளர். இன்னைக்கு எப்படி இருக்கீங்க?", english: "Vanakkam Appa! This is HaalChaal, the computer helper calling for Rohan. How are you today?" },
     lines: [
       {
         parent: { text: "அடடே! கண்ணா, உன் செய்தி கேட்டு தாத்தாவுக்கு ரொம்ப சந்தோஷம். சீக்கிரம் ஃபோன் பண்ணு, நிறைய பேசலாம்.", english: "Oh my! Dear boy, Thatha is so happy to hear your message. Ring me soon, we have lots to talk about." },

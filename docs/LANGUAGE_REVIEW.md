@@ -1,0 +1,148 @@
+# Language review
+
+**These lines were drafted by an AI and cross-checked by AI. No native speaker has read them yet.** Do not rely on them with a real parent until someone who speaks the language at home has checked them.
+
+## How to help
+
+1. Find your language below. The lines that matter most for safety come first.
+2. Read each line aloud, as if you were ringing your own mother or father. Would they understand it the first time? Is it respectful?
+3. For the emergency line, check four things: it can only mean "sit down, do not get up"; it asks them to call out to someone nearby; the three warning signs are clear; and it gives both 108 and 112.
+4. For the missed medicine line, check that it can only mean "do not take a double dose". It must not sound like "do not take two different medicines together".
+5. Put your name and the date in "Checked by". If a line is wrong, write what you would say instead.
+
+`{you}` is what the parent is called, such as Amma. `{child}` is the son or daughter's name, which is usually in English letters. Try a name that ends in a vowel (Priya) and one that ends in a consonant (Rohan).
+
+The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change it there too. The English in the tables is what the family sees beside the line. It is shared by all languages, so small differences in wording are expected; differences in meaning are not.
+
+## Questions we could not settle
+
+- **All languages:** does "computer helper" make it plain that this is a machine and not a person? In some languages it can sound like a job title. Telugu says "the one speaking to you is a computer".
+- **Bengali, Odia, Malayalam:** do the endings sound right after a name in English letters?
+- **Punjabi:** is "ਸਤ ਸ੍ਰੀ ਅਕਾਲ" right for every family, or should some hear "ਨਮਸਤੇ"?
+- **Kannada, Malayalam:** are the emergency and missed medicine lines too formal for a phone call?
+- **Tamil:** Appa's train story uses the everyday speech of an Iyer home, but some of his call lines do not. Should they match?
+
+## Hinglish
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, अभी बैठ जाइए, उठिए मत। पास में कोई हो तो आवाज़ दीजिए। हम {child} के लिए अभी यह note कर रहे हैं। सीने में दर्द, साँस की तकलीफ़, या शरीर के एक तरफ़ कमज़ोरी लगे तो 108 पर ambulance बुलाइए, या 112 पर call कीजिए। | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | कोई बात नहीं {you}, हो जाता है। बस छूटी हुई tablet के बदले double dose मत लीजिए। अब लेनी है या नहीं, doctor से पूछ लीजिए। हम {child} को बता देंगे। | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | समझ सकते हैं, {you}। हम यहीं हैं, बताइए। {child} को बोलें कि शाम को call करे? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | नमस्ते {you}! हम हालचाल से बोल रहे हैं, {child} की तरफ़ से। हम एक computer सहायक हैं, और बात के बाद आपका हाल {child} को बताएँगे। आज कैसी तबीयत है? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | अच्छा, {you}। अभी इस वक़्त भी ऐसा लग रहा है? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | अच्छा, {you}। आज की दवाई हो गई? | I see, {you}. Have you taken today's medicines? | |
+
+## Hindi
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, अभी बैठ जाइए और उठिए मत। पास में कोई हो तो उन्हें आवाज़ दीजिए। हम {child} के लिए यह अभी दर्ज कर रहे हैं। सीने में दर्द हो, साँस लेने में तकलीफ़ हो, या शरीर के एक तरफ़ कमज़ोरी लगे, तो 108 पर एम्बुलेंस बुलाइए या 112 पर फ़ोन कीजिए। | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | कोई बात नहीं {you}, ऐसा हो जाता है। बस छूटी हुई गोली के बदले दुगनी खुराक मत लीजिए। अब लेनी है या नहीं, यह डॉक्टर से पूछ लीजिए। हम {child} को बता देंगे। | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | हम समझते हैं, {you}। हम यहीं हैं, मन की बात कहिए। {child} से कहें कि शाम को फ़ोन करे? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | नमस्ते {you}! हम हालचाल से बोल रहे हैं, {child} की ओर से। हम एक कंप्यूटर सहायक हैं, और बातचीत के बाद आपका हाल {child} को बताएँगे। आज आपकी तबीयत कैसी है? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | अच्छा, {you}। अभी इस समय भी ऐसा लग रहा है? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | अच्छा, {you}। आज की दवाई ले ली? | I see, {you}. Have you taken today's medicines? | |
+
+## Marathi
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, आत्ता खाली बसा, उठू नका. जवळ कोणी असेल तर त्यांना हाक मारा. आम्ही {child} साठी हे आत्ता नोंदवतोय. छातीत दुखत असेल, श्वास घ्यायला त्रास होत असेल किंवा शरीराची एक बाजू कमजोर वाटत असेल तर 108 ला फोन करून ॲम्ब्युलन्स बोलवा, किंवा 112 ला फोन करा. | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | काही हरकत नाही {you}, होतं असं. फक्त राहिलेल्या गोळीच्या बदल्यात दुप्पट डोस घेऊ नका. आता घ्यायची की नाही ते डॉक्टरांना विचारा. आम्ही {child} ला सांगतो. | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | समजतंय, {you}. आम्ही इथेच आहोत, बोला. {child} ला संध्याकाळी फोन करायला सांगू का? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | नमस्कार {you}! आम्ही हालचालमधून बोलतोय, {child} च्या वतीने. हा एक कॉम्प्युटर सहाय्यक आहे. बोलणं झाल्यावर आम्ही तुमची ख्यालीखुशाली {child} ला सांगू. आज तब्येत कशी आहे? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | बरं, {you}. आत्ता पण तसंच वाटतंय का? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | बरं, {you}. आजची औषधं घेतली का? | I see, {you}. Have you taken today's medicines? | |
+
+## Tamil
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, இப்பவே உட்காருங்க, எழுந்திருக்காதீங்க. பக்கத்துல யாராவது இருந்தா கூப்பிடுங்க. {child} பார்க்கறதுக்காக இதை இப்பவே குறிச்சு வைக்கறோம். நெஞ்சு வலியோ, மூச்சு விட கஷ்டமோ, உடம்புல ஒரு பக்கம் பலவீனமோ இருந்தா 108-க்கு ஃபோன் பண்ணி ஆம்புலன்ஸ் வரச் சொல்லுங்க, இல்லன்னா 112-க்கு ஃபோன் பண்ணுங்க. | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | பரவாயில்லை {you}, இது நடக்கறதுதான். விட்டுப்போன மாத்திரைக்குப் பதிலா டபுள் டோஸ் போடாதீங்க. இப்போ போடலாமான்னு டாக்டர் கிட்ட கேளுங்க. {child} கிட்ட நாங்க சொல்றோம். | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | புரியுது, {you}. நான் இங்கேயே இருக்கேன், சொல்லுங்க. சாயந்திரம் {child} கிட்ட கூப்பிடச் சொல்லட்டுமா? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | வணக்கம் {you}! {child} சார்பா ஹால்ச்சால்ல இருந்து பேசறோம். இது ஒரு கம்ப்யூட்டர் உதவியாளர். பேசி முடிச்சதும் நீங்க எப்படி இருக்கீங்கன்னு {child} கிட்ட சொல்லுவோம். இன்னைக்கு எப்படி இருக்கீங்க? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | சரி, {you}. இப்பவும் அப்படித்தான் இருக்கா? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | சரி, {you}. இன்னைக்கு மருந்து எடுத்துக்கிட்டீங்களா? | I see, {you}. Have you taken today's medicines? | |
+
+## Telugu
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, ఇప్పుడే కూర్చోండి, లేవకండి. దగ్గరలో ఎవరైనా ఉంటే పిలవండి. {child} కోసం దీన్ని ఇప్పుడే నమోదు చేస్తున్నాం. ఛాతీలో నొప్పిగా ఉన్నా, ఊపిరి ఆడకపోయినా, శరీరంలో ఒక వైపు బలహీనంగా అనిపించినా 108 కి ఫోన్ చేసి అంబులెన్స్ పిలవండి, లేదా 112 కి ఫోన్ చేయండి. | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | పర్వాలేదు {you}, అప్పుడప్పుడు అలా జరుగుతూ ఉంటుంది. మర్చిపోయిన మాత్రకు బదులుగా డబుల్ డోస్ వేసుకోకండి. ఇప్పుడు వేసుకోవాలా వద్దా అని డాక్టర్ని అడగండి. మేము {child} కి చెప్తాం. | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | అర్థమవుతోంది, {you}. మేము ఇక్కడే ఉన్నాం, చెప్పండి. సాయంత్రం {child} ని ఫోన్ చేయమని చెప్పమంటారా? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | నమస్కారం {you}! {child} తరఫున హాల్‌చాల్ నుంచి మాట్లాడుతున్నాం. మీతో మాట్లాడుతున్నది ఒక కంప్యూటర్. మాట్లాడాక మీరు ఎలా ఉన్నారో {child} కి చెప్తాం. ఈ రోజు ఎలా ఉన్నారు? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | సరే, {you}. ఇప్పుడు కూడా అలాగే ఉందా? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | సరే, {you}. ఈ రోజు మందులు వేసుకున్నారా? | I see, {you}. Have you taken today's medicines? | |
+
+## Bengali
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, এখনই বসে পড়ুন, উঠবেন না। কাছে কেউ থাকলে ডাকুন। আমরা {child}-এর জন্য এটা এখনই লিখে রাখছি। বুকে ব্যথা বা শ্বাসকষ্ট হলে, কিংবা শরীরের এক পাশ দুর্বল লাগলে 108 নম্বরে ফোন করে অ্যাম্বুলেন্স ডাকুন, অথবা 112 নম্বরে ফোন করুন। | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | কোনো ব্যাপার না {you}, এরকম হয়। শুধু বাদ পড়া ওষুধের বদলে ডবল ডোজ খাবেন না। এখন খাবেন কি না, ডাক্তারকে জিজ্ঞেস করুন। আমরা {child}-কে বলে দেব। | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | বুঝতে পারছি, {you}। আমি আছি, বলুন। {child}-কে সন্ধ্যায় ফোন করতে বলব? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | নমস্কার {you}! আমরা হালচাল থেকে বলছি, {child}-এর তরফ থেকে। এটা একটা কম্পিউটার সহায়ক। কথা শেষ হলে আপনি কেমন আছেন, সেটা আমরা {child}-কে জানাব। আজ কেমন আছেন? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | আচ্ছা, {you}। এখনও কি ওরকম লাগছে? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | আচ্ছা, {you}। আজ ওষুধ খেয়েছেন? | I see, {you}. Have you taken today's medicines? | |
+
+## Kannada
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, ಈಗಲೇ ಕುಳಿತುಕೊಳ್ಳಿ, ಏಳಬೇಡಿ. ಹತ್ತಿರ ಯಾರಾದರೂ ಇದ್ದರೆ ಕೂಗಿ ಕರೆಯಿರಿ. {child} ಗಾಗಿ ಇದನ್ನು ಈಗಲೇ ದಾಖಲಿಸುತ್ತಿದ್ದೇವೆ. ಎದೆ ನೋವು, ಉಸಿರಾಟದ ತೊಂದರೆ ಇದ್ದರೆ, ಅಥವಾ ದೇಹದ ಒಂದು ಬದಿ ದುರ್ಬಲ ಅನಿಸಿದರೆ 108ಕ್ಕೆ ಕರೆ ಮಾಡಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ಕರೆಸಿ, ಅಥವಾ 112ಕ್ಕೆ ಕರೆ ಮಾಡಿ. | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | ಪರವಾಗಿಲ್ಲ {you}, ಹೀಗಾಗುತ್ತದೆ. ಬಿಟ್ಟುಹೋದ ಮಾತ್ರೆಯ ಬದಲಿಗೆ ಡಬಲ್ ಡೋಸ್ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ. ಈಗ ತೆಗೆದುಕೊಳ್ಳಬೇಕೋ ಬೇಡವೋ ಅಂತ ಡಾಕ್ಟರನ್ನು ಕೇಳಿ. ನಾವು {child} ಗೆ ಹೇಳುತ್ತೇವೆ. | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | ಅರ್ಥವಾಗುತ್ತದೆ, {you}. ನಾವು ಇಲ್ಲೇ ಇದ್ದೇವೆ, ಹೇಳಿ. ಸಂಜೆ ಕರೆ ಮಾಡಲು {child} ಗೆ ಹೇಳೋಣವೇ? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | ನಮಸ್ಕಾರ {you}! {child} ಪರವಾಗಿ ಹಾಲ್‌ಚಾಲ್‌ನಿಂದ ಮಾತಾಡುತ್ತಿದ್ದೇವೆ. ಇದು ಒಂದು ಕಂಪ್ಯೂಟರ್ ಸಹಾಯಕ. ಮಾತಾಡಿದ ಮೇಲೆ ನೀವು ಹೇಗಿದ್ದೀರಿ ಅಂತ {child} ಗೆ ತಿಳಿಸುತ್ತೇವೆ. ಇವತ್ತು ಹೇಗಿದ್ದೀರಿ? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | ಸರಿ, {you}. ಈಗಲೂ ಹಾಗೇ ಅನಿಸ್ತಿದೆಯಾ? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | ಸರಿ, {you}. ಇವತ್ತು ಔಷಧಿ ತೆಗೆದುಕೊಂಡಿರಾ? | I see, {you}. Have you taken today's medicines? | |
+
+## Gujarati
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, હમણાં જ બેસી જાઓ, ઊભા ન થશો. નજીકમાં કોઈ હોય તો બૂમ પાડીને બોલાવો. અમે {child} માટે આ હમણાં જ નોંધીએ છીએ. છાતીમાં દુખાવો, શ્વાસની તકલીફ, કે શરીરની એક બાજુ નબળાઈ લાગે તો 108 પર ફોન કરીને એમ્બ્યુલન્સ બોલાવો, અથવા 112 પર ફોન કરો. | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | કંઈ વાંધો નહીં {you}, એવું થાય. બસ રહી ગયેલી ગોળીના બદલામાં ડબલ ડોઝ ન લેશો. હવે લેવી કે નહીં તે ડૉક્ટરને પૂછી લો. અમે {child} ને કહી દઈશું. | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | સમજાય છે, {you}. અમે અહીં જ છીએ, કહો. {child} ને સાંજે ફોન કરવાનું કહીએ? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | નમસ્તે {you}! અમે હાલચાલ તરફથી બોલીએ છીએ, {child} વતી. આ એક કમ્પ્યુટર સહાયક છે. વાત પછી તમારા ખબરઅંતર અમે {child} ને જણાવીશું. આજે તબિયત કેમ છે? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | સારું, {you}. અત્યારે પણ એવું લાગે છે? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | સારું, {you}. આજે દવા લીધી? | I see, {you}. Have you taken today's medicines? | |
+
+## Malayalam
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, ഇപ്പോൾത്തന്നെ ഇരിക്കൂ, എഴുന്നേൽക്കരുത്. അടുത്ത് ആരെങ്കിലും ഉണ്ടെങ്കിൽ വിളിക്കൂ. ഇത് {child} അറിയണം, ഞങ്ങൾ ഇപ്പോൾ രേഖപ്പെടുത്തുന്നുണ്ട്. നെഞ്ചുവേദനയോ ശ്വാസതടസ്സമോ ശരീരത്തിന്റെ ഒരു വശത്ത് തളർച്ചയോ തോന്നിയാൽ 108-ൽ വിളിച്ച് ആംബുലൻസ് വരുത്തൂ, അല്ലെങ്കിൽ 112-ൽ വിളിക്കൂ. | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | സാരമില്ല {you}, അങ്ങനെയൊക്കെ സംഭവിക്കും. വിട്ടുപോയ ഗുളികയ്ക്ക് പകരം ഡബിൾ ഡോസ് കഴിക്കരുത്. ഇപ്പോൾ കഴിക്കണോ വേണ്ടയോ എന്ന് ഡോക്ടറോട് ചോദിക്കൂ. {child} കൂടി അറിഞ്ഞിരിക്കട്ടെ, ഞങ്ങൾ പറയാം. | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | മനസ്സിലാകുന്നുണ്ട്, {you}. ഞാൻ ഇവിടെത്തന്നെയുണ്ട്, പറയൂ. വൈകുന്നേരം {child} ഒന്ന് വിളിക്കണമെന്ന് പറയട്ടെ? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | നമസ്കാരം {you}! ഹാൽചാലിൽ നിന്നാണ് വിളിക്കുന്നത്, {child} പറഞ്ഞിട്ട്. ഇത് ഒരു കമ്പ്യൂട്ടർ സഹായിയാണ്. സംസാരിച്ചു കഴിഞ്ഞാൽ വിശേഷങ്ങളെല്ലാം ഞങ്ങൾ പറഞ്ഞ് {child} അറിയും. ഇന്ന് എങ്ങനെയുണ്ട്? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | ശരി, {you}. ഇപ്പോഴും അങ്ങനെ തോന്നുന്നുണ്ടോ? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | ശരി, {you}. ഇന്ന് മരുന്ന് കഴിച്ചോ? | I see, {you}. Have you taken today's medicines? | |
+
+## Odia
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, ଏବେ ବସିଯାଆନ୍ତୁ, ଉଠନ୍ତୁ ନାହିଁ। ପାଖରେ କେହି ଥିଲେ ଡାକନ୍ତୁ। ଆମେ {child} ପାଇଁ ଏହା ଏବେ ଲେଖି ରଖୁଛୁ। ଛାତିରେ ଯନ୍ତ୍ରଣା, ନିଶ୍ୱାସ ନେବାରେ କଷ୍ଟ, କିମ୍ବା ଶରୀରର ଗୋଟିଏ ପାଖରେ ଦୁର୍ବଳତା ଲାଗିଲେ 108 କୁ ଫୋନ୍ କରି ଆମ୍ବୁଲାନ୍ସ ଡାକନ୍ତୁ, କିମ୍ବା 112 କୁ ଫୋନ୍ କରନ୍ତୁ। | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | କିଛି କଥା ନାହିଁ {you}, ଏମିତି ହୁଏ। ଛାଡ଼ିଯାଇଥିବା ଔଷଧ ବଦଳରେ ଡବଲ୍ ଡୋଜ୍ ଖାଆନ୍ତୁ ନାହିଁ। ଏବେ ଖାଇବେ କି ନାହିଁ ଡାକ୍ତରଙ୍କୁ ପଚାରନ୍ତୁ। ଆମେ {child} କୁ କହିବୁ। | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | ବୁଝିପାରୁଛି, {you}। ମୁଁ ଏଇଠି ଅଛି, କୁହନ୍ତୁ। ସନ୍ଧ୍ୟାରେ ଫୋନ୍ କରିବାକୁ {child} କୁ କହିବି କି? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | ନମସ୍କାର {you}! ଆମେ ହାଲଚାଲରୁ କହୁଛୁ, {child} ତରଫରୁ। ଏଇଟା ଗୋଟିଏ କମ୍ପ୍ୟୁଟର ସହାୟକ। କଥା ସରିଲେ ଆପଣ କେମିତି ଅଛନ୍ତି, ତାହା ଆମେ {child} କୁ ଜଣାଇବୁ। ଆଜି କେମିତି ଅଛନ୍ତି? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | ଆଚ୍ଛା, {you}। ଏବେ ବି ସେମିତି ଲାଗୁଛି କି? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | ଆଚ୍ଛା, {you}। ଆଜି ଔଷଧ ଖାଇଲେ କି? | I see, {you}. Have you taken today's medicines? | |
+
+## Punjabi
+
+| Line | What is said | English meaning | Checked by |
+| --- | --- | --- | --- |
+| Emergency | {you}, ਹੁਣੇ ਬੈਠ ਜਾਓ, ਉੱਠਣਾ ਨਹੀਂ। ਨੇੜੇ ਕੋਈ ਹੋਵੇ ਤਾਂ ਆਵਾਜ਼ ਮਾਰੋ। ਅਸੀਂ {child} ਲਈ ਇਹ ਹੁਣੇ ਨੋਟ ਕਰ ਰਹੇ ਹਾਂ। ਛਾਤੀ ਵਿੱਚ ਦਰਦ, ਸਾਹ ਦੀ ਤਕਲੀਫ਼, ਜਾਂ ਸਰੀਰ ਦੇ ਇੱਕ ਪਾਸੇ ਕਮਜ਼ੋਰੀ ਲੱਗੇ ਤਾਂ 108 'ਤੇ ਫ਼ੋਨ ਕਰਕੇ ਐਂਬੂਲੈਂਸ ਬੁਲਾਓ, ਜਾਂ 112 'ਤੇ ਫ਼ੋਨ ਕਰੋ। | {you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112. | |
+| Missed medicine | ਕੋਈ ਗੱਲ ਨਹੀਂ {you}, ਹੋ ਜਾਂਦਾ ਹੈ। ਬੱਸ ਰਹਿ ਗਈ ਗੋਲੀ ਦੇ ਬਦਲੇ ਡਬਲ ਡੋਜ਼ ਨਾ ਲਿਓ। ਹੁਣ ਲੈਣੀ ਹੈ ਜਾਂ ਨਹੀਂ, ਡਾਕਟਰ ਨੂੰ ਪੁੱਛ ਲਓ। ਅਸੀਂ {child} ਨੂੰ ਦੱਸ ਦਿਆਂਗੇ। | Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know. | |
+| Feeling low | ਅਸੀਂ ਸਮਝਦੇ ਹਾਂ, {you}। ਅਸੀਂ ਇੱਥੇ ਹੀ ਹਾਂ, ਦੱਸੋ। {child} ਨੂੰ ਸ਼ਾਮ ਨੂੰ ਫ਼ੋਨ ਕਰਨ ਲਈ ਕਹੀਏ? | I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening? | |
+| First line of a call | ਸਤ ਸ੍ਰੀ ਅਕਾਲ {you}! ਅਸੀਂ ਹਾਲਚਾਲ ਤੋਂ ਬੋਲ ਰਹੇ ਹਾਂ, {child} ਵੱਲੋਂ। ਅਸੀਂ ਇੱਕ ਕੰਪਿਊਟਰ ਸਹਾਇਕ ਹਾਂ, ਅਤੇ ਗੱਲ ਤੋਂ ਬਾਅਦ ਤੁਹਾਡਾ ਹਾਲ {child} ਨੂੰ ਦੱਸਾਂਗੇ। ਅੱਜ ਕੀ ਹਾਲ ਹੈ? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
+| Checking a symptom | ਅੱਛਾ, {you}। ਹੁਣ ਵੀ ਉਵੇਂ ਲੱਗ ਰਿਹਾ ਹੈ? | I see, {you}. Do you feel that way right now as well? | |
+| Asking about medicines | ਅੱਛਾ, {you}। ਅੱਜ ਦੀ ਦਵਾਈ ਲੈ ਲਈ? | I see, {you}. Have you taken today's medicines? | |
+
+## Also to be read
+
+These are less critical, and were written the same way: the other lines in `replies.ts`, the family messages in `messages.ts`, the sample calls in `scenarios.ts`, the sample family in `apps/server/src/seed.ts`, the warning about money and OTPs in `scam-line.ts`, and the word list Demo Mode uses in `demo-understanding.ts`.

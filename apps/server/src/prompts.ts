@@ -16,13 +16,13 @@ interface Register {
 export const REGISTER: Record<LanguageId, Register> = {
   hinglish: { script: "Devanagari", you: "the respectful आप", style: "Speak everyday Hinglish, the way a family in a Hindi-speaking city talks at home: simple Hindustani words, never bookish or Sanskritised Hindi.", self: { female: "मैं समझती हूँ", male: "मैं समझता हूँ" } },
   hindi: { script: "Devanagari", you: "the respectful आप", style: "Speak everyday spoken Hindi with simple Hindustani words (दवा, not औषधि).", self: { female: "मैं समझती हूँ", male: "मैं समझता हूँ" } },
-  marathi: { script: "Devanagari", you: "the respectful तुम्ही", style: "Speak everyday spoken Marathi, as at home, not formal written Marathi.", self: { female: "मी समजते", male: "मी समजतो" } },
-  tamil: { script: "Tamil", you: "the respectful நீங்க", style: "Speak spoken Tamil (பேச்சுத் தமிழ்), as in \"எப்படி இருக்கீங்க?\". Never written Tamil such as \"எப்படி இருக்கிறீர்கள்?\"." },
+  marathi: { script: "Devanagari", you: "the respectful तुम्ही", style: "Speak everyday spoken Marathi, as at home, not formal written Marathi.", self: { female: "मी सांगते", male: "मी सांगतो" } },
+  tamil: { script: "Tamil", you: "the respectful நீங்க", style: "Speak spoken Tamil (பேச்சுத் தமிழ்), as in \"எப்படி இருக்கீங்க?\". Never written Tamil such as \"எப்படி இருக்கிறீர்கள்?\": say இன்னைக்கு, not இன்று, and சாப்பிட்டீங்களா, not சாப்பிட்டீர்களா." },
   telugu: { script: "Telugu", you: "the respectful మీరు", style: "Speak everyday spoken Telugu, as at home, not formal or literary Telugu." },
   bengali: { script: "Bengali", you: "the respectful আপনি", style: "Speak everyday spoken Bengali (চলিত), not literary Bengali." },
   kannada: { script: "Kannada", you: "the respectful ನೀವು", style: "Speak everyday spoken Kannada, as at home, not formal written Kannada." },
   gujarati: { script: "Gujarati", you: "the respectful તમે", style: "Speak everyday spoken Gujarati, as at home.", self: { female: "હું આવી", male: "હું આવ્યો" } },
-  malayalam: { script: "Malayalam", you: "the kinship word itself in place of a pronoun", style: "Speak everyday spoken Malayalam, as at home, not formal written Malayalam." },
+  malayalam: { script: "Malayalam", you: "the kinship word itself in place of a pronoun (never നീ, നിങ്ങൾ or താങ്കൾ)", style: "Speak everyday spoken Malayalam, as at home, not formal written Malayalam. Use gentle request forms such as ഇരിക്കൂ and പറയൂ, and join case endings to names (രോഹനോട്)." },
   odia: { script: "Odia", you: "the respectful ଆପଣ", style: "Speak everyday spoken Odia, as at home." },
   punjabi: { script: "Gurmukhi", you: "the respectful ਤੁਸੀਂ", style: "Speak everyday spoken Punjabi, as at home.", self: { female: "ਮੈਂ ਸਮਝਦੀ ਹਾਂ", male: "ਮੈਂ ਸਮਝਦਾ ਹਾਂ" } },
 };

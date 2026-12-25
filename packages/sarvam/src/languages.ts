@@ -45,7 +45,7 @@ export const LANGUAGES: Record<LanguageId, Language> = {
     ],
   },
   hindi: {
-    id: "hindi", label: "Hindi", native: "हिन्दी", code: "hi-IN",
+    id: "hindi", label: "Hindi", native: "हिंदी", code: "hi-IN",
     voices: [
       v("roopa_hi_companion", "Roopa", "Companion"),
       v("suman_hi_companion", "Suman", "Companion"),
