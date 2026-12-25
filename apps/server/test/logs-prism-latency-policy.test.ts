@@ -130,7 +130,7 @@ describe("the policy", () => {
     expect(steeringFor(calm, "Rohan")).toBeNull();
   });
   it("the uncertain emergency band now steers the companion", () => {
-    expect(steeringFor({ ...calm, medicalEmergency: 0.45 }, "Rohan")).toMatch(/one gentle question/);
+    expect(steeringFor({ ...calm, medicalEmergency: 0.45 }, "Rohan")).toMatch(/one plain question/);
   });
   it("every sample alert follows from the triage stored on its call", () => {
     const { db } = world();

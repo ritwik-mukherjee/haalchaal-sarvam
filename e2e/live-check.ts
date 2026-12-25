@@ -1,7 +1,7 @@
 // Calls every Sarvam model once with your real key, using made-up data.
 // Usage: npm run check:live   (needs SARVAM_API_KEY in .env; spends a small amount of credit)
 import { readFile } from "node:fs/promises";
-import { LANGUAGE_IDS, LANGUAGES, LiveSarvamClient, openingLine, SCENARIOS, type Telemetry, type Timed } from "@haalchaal/sarvam";
+import { LANGUAGE_IDS, LANGUAGES, LiveSarvamClient, openingLine, SCENARIOS, type Telemetry, type Timed, triageState } from "@haalchaal/sarvam";
 import { samplePath } from "../apps/server/src/app.ts";
 import { loadConfig } from "../apps/server/src/config.ts";
 
@@ -33,11 +33,16 @@ if (speech?.audioBase64) {
   const audio = Buffer.from(speech.audioBase64, "base64");
   await check("saaras:v4", () => sarvam.transcribe({ audio, mimeType: "audio/wav", language: "hinglish", keyterms: ["Telmisartan"] }), (d) => `heard: ${d.transcript}`);
 }
-const state = { parent: { name: "Sunita Sharma", age: 74, conditions: "High blood pressure" }, criticalMedicines: ["Telmisartan"], recentTurns: [], latestUtterance: line.text };
+const medicines = [{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning" as const], critical: true }];
+const at = new Date();
+const state = triageState({ at, calledAs: "Amma", age: 74, conditions: "High blood pressure", medicines, turns: [], latest: line.text });
 await check("sarvam-prism", () => sarvam.triage({ state }), (d) => `emergency ${d.medicalEmergency.toFixed(2)}, call now ${d.childAlertUrgency.call_immediately.toFixed(2)}`);
 const turns = [{ role: "parent" as const, text: line.text }];
 await check("sarvam-105b-conversations", () => sarvam.converse({ system: "Reply in one short, kind sentence in Hindi.", turns, language: "hinglish", names: { address: "Amma", child: "Rohan" } }), (d) => d);
-await check("sarvam-105b", () => sarvam.extract({ parentName: "Sunita Sharma", medicines: [{ name: "Telmisartan", slots: ["morning"] }], turns, language: "hinglish" }), (d) => d.summary);
+await check("sarvam-105b", () => sarvam.extract({
+  parentName: "Sunita Sharma", calledAs: "Amma", childName: "Rohan", relation: "Mother", at: { weekday: "Saturday", time: "2:05 pm", hour: 14 },
+  medicines: medicines.map((m) => ({ ...m, due: m.slots })), turns, language: "hinglish",
+}), (d) => d.summary);
 await check("mayura:v1", () => sarvam.translate({ text: line.text, source: "hi-IN", target: "en-IN" }), (d) => d.text!);
 await check("sarvam-translate:v1", () => sarvam.translate({ text: line.text, source: "hi-IN", target: "ur-IN" }), (d) => d.text!);
 await check("sarvam-vision-v1", async () => sarvam.scanPrescription({ file: await readFile(samplePath("hypertension")), filename: "sample.png", mimeType: "image/png" }), (d) => d.medicines.map((m) => `${m.name} ${m.dosage} [${m.slots.join(", ")}]`).join("; ") || "no medicines read");

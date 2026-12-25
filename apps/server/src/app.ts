@@ -11,6 +11,7 @@ import { CallService, describeSarvamFailure, findMedicine, type Log, SILENT, typ
 import { ROOT } from "./config.ts";
 import type { Db } from "./db.ts";
 import { HttpError } from "./http-error.ts";
+import { THRESHOLDS } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
 import { addDays, istDate } from "./time.ts";
@@ -121,6 +122,7 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
 
   app.get("/status", (c) => c.json({
     mode: sarvam.mode,
+    thresholds: { emergency: THRESHOLDS.emergency, missedMedicine: THRESHOLDS.missedMedicine },
     models: [
       { id: MODELS.speechToText, product: "Saaras v4", role: "Hears the parent" },
       { id: MODELS.triage, product: "Sarvam Prism", role: "Judges risk on every turn" },

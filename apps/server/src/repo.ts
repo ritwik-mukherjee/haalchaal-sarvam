@@ -118,6 +118,9 @@ export class Repo {
     if (!r) throw new HttpError(404, "That call does not exist.");
     return this.toRecord(r);
   }
+  /** The newest finished calls, newest first. */
+  recentCalls = (parentId: string, count: number): CallRecord[] =>
+    this.all("SELECT * FROM calls WHERE parent_id=? AND status='completed' ORDER BY date DESC, ended_at DESC, rowid DESC LIMIT ?", parentId, count).map(this.toRecord);
   latestCall(parentId: string): CallRecord | null {
     const r = this.one("SELECT * FROM calls WHERE parent_id=? AND status='completed' ORDER BY date DESC, ended_at DESC, rowid DESC LIMIT 1", parentId);
     return r ? this.toRecord(r) : null;

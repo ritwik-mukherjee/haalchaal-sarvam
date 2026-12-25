@@ -77,7 +77,7 @@ describe("alerts", () => {
   it("the post-call review does not reopen what the child already dealt with", async () => {
     const sarvam = new DemoSarvamClient();
     const triage = sarvam.triage.bind(sarvam);
-    sarvam.triage = async (input) => { const r = await triage(input); if (input.state.callSummary !== undefined) (r.data as Triage).medicalEmergency += 0.01; return r; };
+    sarvam.triage = async (input) => { const r = await triage(input); if (input.state.summary !== undefined) (r.data as Triage).medicalEmergency += 0.01; return r; };
     const w = world(sarvam);
     const callId = await w.play("missed-bp", 3);
     const emergency = (await w.dashboard()).openAlerts.find((a) => a.kind === "emergency")!;
@@ -93,8 +93,8 @@ describe("alerts", () => {
       memoryConfusion: { none: 0.95, mild: 0.04, significant: 0.01 }, childAlertUrgency: { none: 0.9, daily_digest: 0.08, notify_soon: 0.01, call_immediately: 0.01 },
     };
     const sarvam = Object.assign(new DemoSarvamClient(), {
-      triage: async (input: { state: { callSummary?: string } }) => ({
-        data: { ...calm, medicalEmergency: input.state.callSummary === undefined ? 0.35 : 0.9 },
+      triage: async (input: { state: { summary?: string } }) => ({
+        data: { ...calm, medicalEmergency: input.state.summary === undefined ? 0.35 : 0.9 },
         telemetry: { model: "sarvam-prism" as const, product: "Sarvam Prism", endpoint: "/v2/systemone", latencyMs: 0, simulated: true, ok: true },
       }),
     }) as SarvamClient;

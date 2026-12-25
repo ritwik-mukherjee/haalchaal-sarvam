@@ -74,6 +74,10 @@ export interface ConverseInput {
   language: LanguageId;
   /** Used by Demo Mode's reply templates. The live prompt already has them. */
   names: { address: string; child: string };
+  /** The call's id. Lets Sarvam keep one call on one server, so the unchanging part of the prompt is cached. */
+  sessionId?: string;
+  /** Demo Mode only: what its small word list needs to understand a line. */
+  context?: { medicines: { name: string; purpose: string; slots: Slot[]; critical: boolean }[]; hour: number };
 }
 
 export type EmotionalDistress = "low" | "medium" | "high";
@@ -89,19 +93,37 @@ export interface Triage {
   childAlertUrgency: Record<AlertUrgency, number>;
 }
 
-export interface TriageInput {
-  /** Sent to Prism as `state`, which is rendered as compact JSON. */
-  state: {
-    parent: { name: string; age: number; conditions: string };
-    criticalMedicines: string[];
-    recentTurns: ChatTurn[];
-    latestUtterance: string;
-    callSummary?: string;
+export interface TriageMedicine { name: string; purpose: string; slots: Slot[] }
+
+/** Sent to Prism as `state`, which it renders as compact JSON. Field names are referred to in the questions. */
+export interface TriageState {
+  /** `hour` is 0 to 23 in India. */
+  now: { weekday: string; time: string; hour: number; partOfDay: "morning" | "afternoon" | "evening" | "night" };
+  parent: { calledAs: string; age: number; conditions: string };
+  medicines: {
+    /** Marked important by the family and already due today. The only ones a "missed" alert is about. */
+    importantDueNow: TriageMedicine[];
+    /** Important, but for later today. Not having taken these yet is normal. */
+    importantLater: TriageMedicine[];
+    /** Everything else on the schedule. */
+    other: TriageMedicine[];
   };
+  /** Oldest first. "companion" is the AI; only "parent" lines are evidence. */
+  conversation: { speaker: "companion" | "parent"; text: string }[];
+  /** Per-turn decisions only: the line being judged. It is also the last item of `conversation`. */
+  latestParentLine?: string;
+  /** After the call only: the English write-up. */
+  summary?: string;
+}
+
+export interface TriageInput {
+  state: TriageState;
 }
 
 export interface MedicineReport {
   name: string;
+  /** Which dose was meant. Missing on calls saved by older versions. */
+  slot?: Slot | "unspecified";
   status: "taken" | "missed" | "unclear";
   note: string;
 }
@@ -110,7 +132,7 @@ export interface MealReport {
   eaten: boolean;
   detail: string;
 }
-export type StoryTheme = "childhood" | "recipe" | "family" | "festival";
+export type StoryTheme = "childhood" | "youth" | "recipe" | "family" | "festival" | "work" | "place" | "other";
 export interface StorySnippet {
   title: string;
   original: string;
@@ -131,25 +153,51 @@ export interface CallExtraction {
   /** The parent's own words worth showing on the dashboard. */
   highlights: string[];
   story: StorySnippet | null;
+  // The rest is missing on calls saved by older versions.
+  /** Medicines or remedies taken that are not on the schedule. */
+  offSchedule?: string[];
+  sleep?: "good" | "poor" | "not_mentioned";
+  /** Aches and symptoms, in the parent's own terms. */
+  complaints?: string[];
+  /** Things worth asking about on the next call. */
+  followUps?: string[];
 }
 export interface ExtractInput {
   parentName: string;
-  medicines: { name: string; slots: Slot[] }[];
-  turns: ChatTurn[];
+  /** What the family calls the parent: "Amma". */
+  calledAs: string;
+  childName: string;
+  /** The parent's relation to the child: "Mother", "Father-in-law". */
+  relation: string;
   language: LanguageId;
+  /** When the call took place, in India. */
+  at: { weekday: string; time: string; hour: number };
+  medicines: { name: string; purpose: string; slots: Slot[]; critical: boolean; /** Slots already due at the time of the call. */ due: Slot[] }[];
+  turns: ChatTurn[];
 }
+
+export const DOCUMENT_TYPES = ["prescription", "medicine_strip", "pharmacy_bill", "lab_report", "discharge_summary", "other"] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+export const FREQUENCIES = ["daily", "alternate_days", "weekly", "as_needed", "other", "unclear"] as const;
+export type Frequency = (typeof FREQUENCIES)[number];
 
 export interface ScannedMedicine {
   name: string;
+  genericName: string;
   dosage: string;
   slots: Slot[];
   food: FoodTiming;
+  frequency: Frequency;
+  /** False when the time of day was not written and has to be chosen by the family. */
+  timingWritten: boolean;
   durationDays: number | null;
   purpose: string;
-  /** Vision's confidence in the medicine name, 0 to 1. Null when not reported. */
+  asWritten: string;
+  /** The weakest of Vision's confidences in the name, the dose and the timing, 0 to 1. Null when not reported. */
   confidence: number | null;
 }
 export interface PrescriptionScan {
+  documentType: DocumentType | null;
   doctor: string | null;
   patient: string | null;
   date: string | null;

@@ -56,7 +56,7 @@ it("runs a live scenario through every model, in the right order", async () => {
   expect(turn.alerts[0]).toMatchObject({ kind: "emergency", severity: "critical", probability: 0.9, excerptEnglish: "English text" });
   expect(turn.telemetry.every((t) => t.ok && !t.simulated)).toBe(true);
   // Prism's decision reached the conversation model before it replied.
-  expect(systemPrompt).toContain("possible medical emergency");
+  expect(systemPrompt).toContain("They may need medical help right now");
   expect(systemPrompt).toContain("Telmisartan");
 
   log.length = 0;

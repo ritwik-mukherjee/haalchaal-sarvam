@@ -1,4 +1,5 @@
-import { chooseIntent, estimateFacts, estimateTriage } from "./demo-understanding.ts";
+import { nextIntent } from "./demo-converse.ts";
+import { estimateFacts, estimateTriage } from "./demo-understanding.ts";
 import { SarvamCallError } from "./errors.ts";
 import { LANGUAGES, MAYURA_CODES, resolveVoice } from "./languages.ts";
 import { renderReply, replyToEnglish } from "./replies.ts";
@@ -49,17 +50,19 @@ export class DemoSarvamClient implements SarvamClient {
 
   converse(input: ConverseInput) {
     const last = input.turns.findLast((t) => t.role === "parent")?.text ?? "";
-    const reply = scripted.get(last)?.reply.text ?? renderReply(input.language, chooseIntent(last), input.names);
+    const reply = scripted.get(last)?.reply.text ?? renderReply(input.language, nextIntent(input.turns, (i) => renderReply(input.language, i, input.names), input.context), input.names);
     return this.result(MODELS.conversation, "Sarvam 105B Conversations", "/v2/chat/completions", reply);
   }
 
   triage({ state }: TriageInput) {
-    const judge = (text: string) => scripted.get(text)?.triage ?? estimateTriage(text);
-    let triage = judge(state.latestUtterance);
-    if (state.callSummary !== undefined) {
+    const { importantDueNow, importantLater, other } = state.medicines;
+    const medicines = [...[...importantDueNow, ...importantLater].map((m) => ({ ...m, critical: true })), ...other.map((m) => ({ ...m, critical: false }))];
+    const judge = (text: string) => scripted.get(text)?.triage ?? estimateTriage(text, { medicines, hour: state.now.hour });
+    let triage = judge(state.latestParentLine ?? "");
+    if (state.latestParentLine === undefined) {
       // Post-call review: judge the whole conversation by its most urgent moment.
       const urgency = (t: Triage) => t.childAlertUrgency.call_immediately * 2 + t.childAlertUrgency.notify_soon;
-      for (const turn of state.recentTurns.filter((t) => t.role === "parent")) {
+      for (const turn of state.conversation.filter((t) => t.speaker === "parent")) {
         const candidate = judge(turn.text);
         if (urgency(candidate) > urgency(triage)) triage = candidate;
       }
@@ -69,7 +72,7 @@ export class DemoSarvamClient implements SarvamClient {
 
   extract(input: ExtractInput) {
     const lines = input.turns.filter((t) => t.role === "parent").map((t) => ({
-      text: t.text, facts: (scripted.get(t.text)?.facts ?? estimateFacts(t.text, input.medicines)) as Facts,
+      text: t.text, facts: (scripted.get(t.text)?.facts ?? estimateFacts(t.text, input.medicines, input.at.hour)) as Facts,
     }));
     const facts = lines.map((l) => l.facts);
     const moodScore = mean(facts.flatMap((f) => f.mood ?? []));
@@ -78,7 +81,7 @@ export class DemoSarvamClient implements SarvamClient {
     const medicines = new Map(facts.flatMap((f) => f.medicines ?? []).map((m) => [m.name, m]));
     const meals = new Map(facts.flatMap((f) => f.meals ?? []).map((m) => [m.meal, m]));
     const extraction: CallExtraction = {
-      medicines: [...medicines.values()],
+      medicines: [...medicines.values()].map((m) => ({ slot: "unspecified" as const, ...m })),
       meals: [...meals.values()],
       moodScore,
       moodLabel: facts.findLast((f) => f.moodLabel)?.moodLabel ?? moodName(moodScore),
@@ -87,6 +90,7 @@ export class DemoSarvamClient implements SarvamClient {
       summary: facts.flatMap((f) => f.summary ?? []).join(" ") || "A short call. Nothing about medicines, meals or health came up.",
       highlights: lines.filter((l) => l.facts.highlight).map((l) => l.text).slice(-3),
       story: story ? { title: story.title, original: story.original, theme: story.theme, era: story.era } : null,
+      offSchedule: [], sleep: "not_mentioned", complaints: [], followUps: facts.flatMap((f) => f.followUp ?? []).slice(-2),
     };
     return this.result(MODELS.extraction, "Sarvam 105B", "/v2/chat/completions", extraction);
   }

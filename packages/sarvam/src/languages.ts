@@ -10,6 +10,8 @@ export interface Voice {
   id: Speaker;
   name: string;
   style: string;
+  /** So the companion uses matching verb forms for itself. Missing where the name does not tell. */
+  gender?: "female" | "male";
 }
 export interface Language {
   id: LanguageId;
@@ -21,7 +23,9 @@ export interface Language {
   voices: [Voice, ...Voice[]];
 }
 
-const v = (id: Speaker, name: string, style: string): Voice => ({ id, name, style });
+const FEMALE = new Set(["Shalini", "Ishita", "Roopa", "Suman", "Rupali", "Kavitha", "Pooja", "Chaitra"]);
+const MALE = new Set(["Shubh", "Kabir", "Nilesh", "Gokul", "Vijay", "Arnab", "Chetan", "Bhavik", "Anand"]);
+const v = (id: Speaker, name: string, style: string): Voice => ({ id, name, style, ...(FEMALE.has(name) ? { gender: "female" as const } : MALE.has(name) ? { gender: "male" as const } : {}) });
 
 // Persona IDs are typed against the SDK's TextToSpeechSpeaker enum, so a voice
 // that Sarvam renames fails the typecheck when the SDK is upgraded.

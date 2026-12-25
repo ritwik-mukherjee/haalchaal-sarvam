@@ -13,6 +13,8 @@ import { cx, dayOf } from "../lib/format.ts";
 const THEME = {
   childhood: { label: "Childhood", band: "bg-memory" }, recipe: { label: "Family recipe", band: "bg-terracotta" },
   family: { label: "Family", band: "bg-forest" }, festival: { label: "Festival", band: "bg-[#8a5a12]" },
+  youth: { label: "Younger days", band: "bg-memory" }, work: { label: "Working life", band: "bg-[#5b4a78]" },
+  place: { label: "A place", band: "bg-[#8a5a12]" }, other: { label: "A story", band: "bg-forest" },
 } as const;
 
 export function Memories() {

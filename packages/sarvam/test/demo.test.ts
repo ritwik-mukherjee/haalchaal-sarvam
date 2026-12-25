@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSarvamClient, LANGUAGE_IDS, SCENARIOS, openingLine, type Triage } from "../src/index.ts";
+import { createSarvamClient, LANGUAGE_IDS, SCENARIOS, openingLine, type Triage, triageState } from "../src/index.ts";
 
 const demo = createSarvamClient({});
 const names = { address: "Amma", child: "Rohan" };
-const state = (latestUtterance: string) => ({
-  state: { parent: { name: "S", age: 74, conditions: "" }, criticalMedicines: ["Telmisartan"], recentTurns: [], latestUtterance },
-});
+const medicines = [{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning" as const], critical: true }];
+const at = new Date("2026-12-26T10:00:00Z"); // 15:30 in India
+const state = (latest: string) => ({ state: triageState({ at, calledAs: "Amma", age: 74, conditions: "", medicines, turns: [], latest }) });
+const about = { parentName: "Sunita Sharma", calledAs: "Amma", childName: "Rohan", relation: "Mother", at: { weekday: "Saturday", time: "3:30 pm", hour: 15 } };
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 function expectCalibrated(t: Triage) {
   for (const p of [t.medicalEmergency, t.missedCriticalMedicine]) { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(1); }
@@ -47,7 +48,7 @@ describe("scenarios", () => {
   it("extracts only what was said before the call ended", async () => {
     const s = SCENARIOS.find((x) => x.id === "missed-bp")!;
     const run = (n: number) => demo.extract({
-      parentName: "Sunita Sharma", language: s.language, medicines: [{ name: "Telmisartan", slots: ["morning"] }],
+      ...about, language: s.language, medicines: medicines.map((m) => ({ ...m, due: m.slots })),
       turns: s.lines.slice(0, n).map((l) => ({ role: "parent" as const, text: l.parent.text })),
     });
     expect((await run(1)).data.medicines).toEqual([]);
@@ -56,7 +57,7 @@ describe("scenarios", () => {
 
   it("preserves the 1972 story and can translate it", async () => {
     const s = SCENARIOS.find((x) => x.id === "monsoon-1972")!;
-    const { data } = await demo.extract({ parentName: "S", language: "marathi", medicines: [], turns: s.lines.map((l) => ({ role: "parent", text: l.parent.text })) });
+    const { data } = await demo.extract({ ...about, language: "marathi", medicines: [], turns: s.lines.map((l) => ({ role: "parent", text: l.parent.text })) });
     expect(data.story!.era).toBe("1972");
     expect((await demo.translate({ text: data.story!.original, source: "mr-IN", target: "en-IN" })).data.text).toMatch(/rain/i);
   });

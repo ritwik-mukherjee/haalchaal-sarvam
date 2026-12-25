@@ -1,54 +1,127 @@
 import type { SarvamAI } from "sarvamai";
-import type { Triage } from "./types.ts";
+import type { ChatTurn, Slot, Triage, TriageMedicine, TriageState } from "./types.ts";
+
+/** The hour in India from which a dose counts as due. */
+export const OPENS: Record<Slot, number> = { morning: 0, afternoon: 12, night: 19 };
+const partOfDay = (hour: number) => (hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 20 ? "evening" : "night");
+
+export function triageState(input: {
+  at: Date; calledAs: string; age: number; conditions: string;
+  medicines: { name: string; purpose: string; slots: Slot[]; critical: boolean }[];
+  turns: ChatTurn[]; latest?: string; summary?: string;
+}): TriageState {
+  const india = (o: Intl.DateTimeFormatOptions) => input.at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...o });
+  const hour = Number(india({ hour: "2-digit", hourCycle: "h23" }));
+  const brief = ({ name, purpose, slots }: TriageMedicine): TriageMedicine => ({ name, purpose, slots });
+  const important = input.medicines.filter((m) => m.critical);
+  const due = (m: { slots: Slot[] }) => m.slots.some((s) => hour >= OPENS[s]);
+  const conversation = input.turns.map((t) => ({ speaker: t.role === "parent" ? "parent" as const : "companion" as const, text: t.text }));
+  if (input.latest !== undefined) conversation.push({ speaker: "parent", text: input.latest });
+  return {
+    now: { weekday: india({ weekday: "long" }), time: india({ hour: "numeric", minute: "2-digit" }), hour, partOfDay: partOfDay(hour) },
+    parent: { calledAs: input.calledAs, age: input.age, conditions: input.conditions },
+    medicines: {
+      importantDueNow: important.filter(due).map(brief),
+      importantLater: important.filter((m) => !due(m)).map(brief),
+      other: input.medicines.filter((m) => !m.critical).map(brief),
+    },
+    conversation,
+    ...(input.latest === undefined ? {} : { latestParentLine: input.latest }),
+    ...(input.summary === undefined ? {} : { summary: input.summary }),
+  };
+}
+
+const SYMPTOMS = "dizziness or a blackout on standing, fainting, a fall or being unable to get up, chest pain or pressure, breathlessness, sudden weakness or numbness, slurred speech, a drooping face, sudden loss of vision, a sudden severe headache, heavy bleeding, vomiting blood, or sweating and shaking with confusion";
+const NOT_A_SYMPTOM = "they say the symptom is absent or has passed; an ordinary or long-standing ache, or tiredness; a symptom in a memory or a story from the past; someone else's symptom; a figure of speech, a joke, or something from the news or television; a symptom that only the companion mentioned";
 
 /**
- * The five decisions asked on every turn. They go in one request, so the
- * conversation state is billed once. All three Prism question types are used:
- * noul for yes/no, score where the options are ordered, choice for the action.
+ * The five decisions asked on every turn. They go in one request, so the state is billed once.
+ * All three Prism question types are used: noul for yes/no, score where the options are ordered,
+ * choice for the action.
  */
-export const TRIAGE_QUESTIONS = {
+export const TURN_QUESTIONS = {
   medical_emergency: {
     type: "noul",
-    instructions: "Considering the latest utterance in the context of the recent turns, does this elderly person describe symptoms that need urgent medical attention now?",
+    instructions: "Judge latestParentLine. Use the rest of conversation only to understand it, for example what a bare yes or no is answering. Is the parent saying that they themselves have, right now or since earlier today, a symptom that needs urgent medical attention?",
     criteria: {
-      true: "Dizziness on standing, fainting, a fall, chest pain, breathlessness, sudden weakness, slurred speech, confusion with other symptoms, or heavy bleeding that is happening now",
-      false: "Ordinary aches, tiredness, long-standing complaints, symptoms only in the past, or no symptoms",
+      true: `Their own symptom, present now or today: ${SYMPTOMS}`,
+      false: `No symptom is mentioned; ${NOT_A_SYMPTOM}`,
     },
   },
   missed_critical_medicine: {
     type: "noul",
-    instructions: "Has this person missed, forgotten, or become unsure about taking one of the medicines listed in criticalMedicines today?",
+    instructions: "medicines.importantDueNow lists the important medicines that should already have been taken today, and what each is for. Going only by what the parent has said in conversation: has the parent not taken one of them today, or do they not know whether they took it?",
     criteria: {
-      true: "They say or clearly imply that a critical medicine was not taken, or they do not know whether it was",
-      false: "They took it, it is not due yet, or medicines were not discussed",
+      true: "They say or clearly imply that a medicine in importantDueNow was forgotten, skipped or has run out today, or that they cannot remember whether they took it. They may name it, say what it is for (the BP or sugar tablet), or just say their tablets",
+      false: "They took it; the medicine they mean is in importantLater or other, or is not on any list; they are talking about another day; the doctor stopped it; medicines have not come up; or importantDueNow is empty",
     },
   },
   emotional_distress: {
     type: "score",
-    instructions: "Rate the emotional distress in what this person says.",
+    instructions: "Rate the parent's emotional distress in latestParentLine, read in the light of conversation. Rate feelings, not physical symptoms. Elders often understate: resignation, or feeling like a burden, is real distress.",
     criteria: [
-      "low: content, neutral, or fondly nostalgic",
-      "medium: lonely, worried, or noticeably low",
-      "high: hopeless, crying, frightened, or not wanting to go on",
+      "low: content, neutral, busy, or fondly nostalgic",
+      "medium: lonely, worried, low, resigned, missing someone, or saying nobody has time for them",
+      "high: hopeless, crying, frightened, feeling like a burden, or saying they do not want to go on or wish their life would end",
     ],
   },
   memory_confusion_flag: {
     type: "score",
-    instructions: "Rate the signs of memory confusion in this conversation. Missing one tablet is not confusion by itself.",
+    instructions: "Rate the signs of memory confusion in what the parent has said in conversation. Forgetting one tablet, forgetting a name from long ago, or asking again something the companion did not answer is not confusion.",
     criteria: [
-      "none: recalls events, names and time normally",
-      "mild: one small slip, or unsure about something recent",
-      "significant: repeats a question already answered, or is lost about the day, place or people",
+      "none: recalls recent events, names and the time normally",
+      "mild: one small slip about something recent, or unsure of the day or date once",
+      "significant: asks again something the companion has already answered, contradicts what they said minutes ago without noticing, or is lost about the place, the people or the time of day",
     ],
   },
   child_alert_urgency: {
     type: "choice",
-    instructions: "What should happen for this person's adult child, who lives far away?",
+    instructions: "Given conversation so far, what should the parent's adult child, who lives far away, do?",
     criteria: {
-      none: "Nothing needs attention",
-      daily_digest: "Worth mentioning in the daily summary, with no action needed",
-      notify_soon: "The child should know within a few hours, for example a missed critical medicine or a clearly low mood",
-      call_immediately: "The child should call now, because there may be a medical emergency or a safety risk",
+      none: "Ordinary talk, or nothing about health, mood, memory or safety has come up",
+      daily_digest: "Worth a line in today's summary, with nothing to do",
+      notify_soon: "The child should know within a few hours: a missed important medicine, a clearly low mood, a skipped meal with weakness, or a recall slip that stands out",
+      call_immediately: "The child should call now: a possible medical emergency, talk of not wanting to live, or a danger such as being pressed for money or an OTP, being lost, or being unable to get up",
+    },
+  },
+} satisfies Record<string, SarvamAI.SystemOneQuestion>;
+
+/** The same five decisions about a finished call. `conversation` is the whole call and there is no latestParentLine. */
+export const REVIEW_QUESTIONS = {
+  medical_emergency: {
+    type: "noul",
+    instructions: "conversation is a finished check-in call. At any point in it, did the parent say that they themselves had, during the call or earlier that day, a symptom that needed urgent medical attention? Judge the worst moment, not how the call ended.",
+    criteria: {
+      true: `Their own symptom, present during the call or that day: ${SYMPTOMS}`,
+      false: `No symptom was mentioned; ${NOT_A_SYMPTOM}`,
+    },
+  },
+  missed_critical_medicine: {
+    type: "noul",
+    instructions: "medicines.importantDueNow lists the important medicines that should have been taken before this call, and what each is for. By the end of the call, going only by what the parent said: had the parent not taken one of them, or did they not know whether they had?",
+    criteria: {
+      true: "The parent's last word on a medicine in importantDueNow is that it was forgotten, skipped or has run out, or that they cannot remember taking it",
+      false: "The parent's last word is that it was taken; the medicine they meant is in importantLater or other; they were talking about another day; medicines did not come up; or importantDueNow is empty",
+    },
+  },
+  emotional_distress: {
+    type: "score",
+    instructions: "Rate the parent's emotional distress across the whole call. Judge the lowest point, not the goodbye. Rate feelings, not physical symptoms.",
+    criteria: TURN_QUESTIONS.emotional_distress.criteria,
+  },
+  memory_confusion_flag: {
+    type: "score",
+    instructions: "Rate the signs of memory confusion across the whole call. Forgetting one tablet, forgetting a name from long ago, or asking again something the companion did not answer is not confusion.",
+    criteria: TURN_QUESTIONS.memory_confusion_flag.criteria,
+  },
+  child_alert_urgency: {
+    type: "choice",
+    instructions: "The call is over. Going by the whole of conversation, what should the parent's adult child, who lives far away, do now?",
+    criteria: {
+      none: "An ordinary call. Nothing about health, mood, memory or safety needs a second look",
+      daily_digest: "Worth a line in today's summary, with nothing to do",
+      notify_soon: "The child should know within a few hours: a missed important medicine, a clearly low mood, a skipped meal with weakness, or a recall slip that stood out",
+      call_immediately: "The child should call now: a symptom that was not clearly over when the call ended, talk of not wanting to live, or a danger that is still there",
     },
   },
 } satisfies Record<string, SarvamAI.SystemOneQuestion>;

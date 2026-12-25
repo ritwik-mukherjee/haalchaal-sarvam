@@ -1,9 +1,10 @@
 import { SarvamAIClient, SarvamAIError } from "sarvamai";
 import type { SarvamAI } from "sarvamai";
 import { describeFailure, SarvamCallError } from "./errors.ts";
-import { EXTRACTION_JSON_SCHEMA, extractionMessages, parseExtraction } from "./extraction.ts";
+import { extractionJsonSchema, extractionMessages, parseExtraction } from "./extraction.ts";
 import { LANGUAGES, MAYURA_CODES, resolveVoice } from "./languages.ts";
-import { parseTriage, TRIAGE_QUESTIONS } from "./prism.ts";
+import { parseTriage, REVIEW_QUESTIONS, TURN_QUESTIONS } from "./prism.ts";
+import { speakable } from "./speakable.ts";
 import {
   type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type PrescriptionScan,
   type SarvamClient, type ScanInput, type SpeakInput, type Speech, type Telemetry, type Timed, type TranscribeInput,
@@ -48,9 +49,6 @@ export function chunkText(text: string, limit: number): string[] {
   if (current.trim()) chunks.push(current.trim());
   return chunks;
 }
-
-/** Bulbul reads markdown symbols aloud, so strip them. */
-const speakable = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/[*_#`]+/g, "").replace(/\s+/g, " ").trim();
 
 export class LiveSarvamClient implements SarvamClient {
   readonly mode = "live" as const;
@@ -132,6 +130,9 @@ export class LiveSarvamClient implements SarvamClient {
         messages: [{ role: "system", content: input.system }, ...turns],
         temperature: 0.6,
         max_tokens: 400,
+      }, {
+        // The parent is waiting. After this the server speaks a prepared line instead.
+        timeoutInSeconds: 12, ...(input.sessionId ? { headers: { "x-session-affinity": input.sessionId } } : {}),
       });
       const reply = speakable(response.choices[0]?.message.content ?? "");
       if (!reply) throw new UnusableReply("Sarvam 105B Conversations returned an empty reply.");
@@ -141,19 +142,33 @@ export class LiveSarvamClient implements SarvamClient {
 
   extract(input: ExtractInput): Promise<Timed<CallExtraction>> {
     return this.timed(MODELS.extraction, "Sarvam 105B", "/v2/chat/completions", async () => {
+      const messages: { role: "system" | "user" | "assistant"; content: string }[] = extractionMessages(input);
+      const schema = extractionJsonSchema(input.medicines.map((m) => m.name));
+      const ask = (strict: boolean) => this.sdk.chat.completionsV2({
+        model: MODELS.extraction,
+        messages,
+        ...(strict ? { response_format: { type: "json_schema" as const, json_schema: { name: "call_extraction", schema, strict: true } } } : {}),
+        reasoning_effort: "low",
+        temperature: 0.1,
+        max_tokens: 6000, // reasoning tokens count towards this
+      }, { timeoutInSeconds: 90 });
+      let strict = true;
       for (let attempt = 1; ; attempt++) {
-        const response = await this.sdk.chat.completionsV2({
-          model: MODELS.extraction,
-          messages: extractionMessages(input),
-          response_format: { type: "json_schema", json_schema: { name: "call_extraction", schema: EXTRACTION_JSON_SCHEMA, strict: true } },
-          reasoning_effort: "low",
-          temperature: 0.1,
-          max_tokens: 6000, // reasoning tokens count towards this
-        }, { timeoutInSeconds: 90 });
+        const response = await ask(strict).catch((cause: unknown) => {
+          // The prompt describes the JSON too, so a refused schema is not the end of the write-up.
+          if (!strict || !(cause instanceof SarvamAIError) || (cause.statusCode !== 400 && cause.statusCode !== 422)) throw cause;
+          strict = false;
+          return ask(false);
+        });
+        const content = response.choices[0]?.message.content ?? "";
         try {
-          return parseExtraction(response.choices[0]?.message.content ?? "");
+          return parseExtraction(content, input);
         } catch (cause) {
           if (attempt === 2) throw new UnusableReply("Sarvam 105B did not return a usable summary.", { cause });
+          messages.push(
+            { role: "assistant", content: content || "(empty)" },
+            { role: "user", content: "That was not the JSON object asked for. Reply again with only the JSON object, with every key present and a summary." },
+          );
         }
       }
     });
@@ -161,7 +176,9 @@ export class LiveSarvamClient implements SarvamClient {
 
   triage(input: TriageInput): Promise<Timed<Triage>> {
     return this.timed(MODELS.triage, "Sarvam Prism", "/v2/systemone", async () => {
-      const response = await this.sdk.decisions.create({ model: MODELS.triage, state: { ...input.state }, questions: TRIAGE_QUESTIONS }, { timeoutInSeconds: 15 });
+      // On a turn the parent is waiting, so a stalled Prism gives way quickly. The server then says nothing was checked.
+      const live = input.state.latestParentLine !== undefined;
+      const response = await this.sdk.decisions.create({ model: MODELS.triage, state: { ...input.state }, questions: live ? TURN_QUESTIONS : REVIEW_QUESTIONS }, live ? { timeoutInSeconds: 6, maxRetries: 0 } : { timeoutInSeconds: 15 });
       try {
         return parseTriage(response.answers);
       } catch (cause) {
@@ -179,6 +196,8 @@ export class LiveSarvamClient implements SarvamClient {
         instructions: VISION_INSTRUCTIONS,
         language: "en-IN",
         output_format: "json",
+        mode: "advanced", // a second reading of the page, recommended for handwriting
+        auto_orient: true, // phone photos arrive sideways
       }, { timeoutInSeconds: 60 });
       const deadline = Date.now() + SCAN_TIMEOUT_MS;
       let status = job.status.toLowerCase();

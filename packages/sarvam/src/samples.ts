@@ -1,12 +1,12 @@
 import type { PrescriptionScan, ScannedMedicine } from "./types.ts";
 
 const m = (name: string, dosage: string, slots: ScannedMedicine["slots"], food: ScannedMedicine["food"], durationDays: number | null, purpose: string, confidence: number): ScannedMedicine =>
-  ({ name, dosage, slots, food, durationDays, purpose, confidence });
+  ({ name, genericName: "", dosage, slots, food, frequency: "daily", timingWritten: true, durationDays, purpose, asWritten: "", confidence });
 
 /** What the three bundled sample prescriptions say. Doctors and patients are made up. */
 export const DEMO_PRESCRIPTIONS: Record<string, PrescriptionScan> = {
   hypertension: {
-    doctor: "Dr. Meera Joshi", patient: "Sunita Sharma", date: "2026-12-18",
+    documentType: "prescription", doctor: "Dr. Meera Joshi", patient: "Sunita Sharma", date: "2026-12-18",
     advice: "Reduce salt. Walk for 30 minutes daily. Review after 1 month.",
     medicines: [
       m("Telmisartan", "40 mg", ["morning"], "after_food", 30, "Blood pressure", 0.98),
@@ -15,7 +15,7 @@ export const DEMO_PRESCRIPTIONS: Record<string, PrescriptionScan> = {
     ],
   },
   "eye-drops": {
-    doctor: "Dr. Arvind Rao", patient: "Sunita Sharma", date: "2026-12-20",
+    documentType: "prescription", doctor: "Dr. Arvind Rao", patient: "Sunita Sharma", date: "2026-12-20",
     advice: "Wear dark glasses outdoors. Do not rub the eye. No head bath for 10 days.",
     medicines: [
       m("Moxifloxacin eye drops", "1 drop, right eye", ["morning", "afternoon", "night"], "any", 7, "Prevents infection", 0.93),
@@ -24,7 +24,7 @@ export const DEMO_PRESCRIPTIONS: Record<string, PrescriptionScan> = {
     ],
   },
   arthritis: {
-    doctor: "Dr. Kavita Nair", patient: "Sunita Sharma", date: "2026-12-15",
+    documentType: "prescription", doctor: "Dr. Kavita Nair", patient: "Sunita Sharma", date: "2026-12-15",
     advice: "Warm compress twice daily. Avoid sitting on the floor. Knee exercises as shown.",
     medicines: [
       m("Paracetamol", "650 mg", ["morning", "night"], "after_food", 5, "Knee pain", 0.96),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LiveSarvamClient } from "../src/live.ts";
+import { triageState } from "../src/prism.ts";
 import { SarvamCallError } from "../src/errors.ts";
 
 interface Sent { path: string; method: string; headers: Headers; json: any; form: FormData | null }
@@ -80,10 +81,12 @@ describe("sarvam-105b-conversations", () => {
 });
 
 const extraction = {
-  medicines: [{ name: "Telmisartan", status: "missed", note: "Forgot" }], meals: [{ meal: "lunch", eaten: true, detail: "Dal" }],
-  moodScore: 3, moodLabel: "Tired", memoryScore: null, memoryCues: [], summary: "She is well.", highlights: ["हाँ"], story: null,
+  medicines: [{ name: "Telmisartan", slot: "morning", status: "missed", note: "Forgot" }], offSchedule: [], sleep: "not_mentioned", complaints: [], followUps: [], meals: [{ meal: "lunch", eaten: true, detail: "Dal" }],
+  moodScore: 3, moodLabel: "Tired", memoryScore: null, memoryCues: [], summary: "She is well.", highlights: ["भूल गई"], story: null,
 };
-const extractInput = { parentName: "Sunita", language: "hinglish" as const, medicines: [{ name: "Telmisartan", slots: ["morning" as const] }], turns: [{ role: "parent" as const, text: "भूल गई" }] };
+const extractInput = {
+  parentName: "Sunita", calledAs: "Amma", childName: "Rohan", relation: "Mother", at: { weekday: "Saturday", time: "3:30 pm", hour: 15 }, language: "hinglish" as const,
+  medicines: [{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning" as const], critical: true, due: ["morning" as const] }], turns: [{ role: "parent" as const, text: "भूल गई" }] };
 
 describe("sarvam-105b", () => {
   it("requests a JSON schema and returns validated data", async () => {
@@ -99,10 +102,23 @@ describe("sarvam-105b", () => {
     expect((await client.extract(extractInput)).data.moodScore).toBe(3);
     expect(sent).toHaveLength(2);
   });
-  it("fails after two invalid replies instead of inventing data", async () => {
-    const { client } = clientWith(() => chatReply(JSON.stringify({ ...extraction, moodScore: 11 })));
+  it("treats one bad value as unknown, and fails only when there is no summary", async () => {
+    const odd = clientWith(() => chatReply(JSON.stringify({ ...extraction, moodScore: 11, highlights: ["never said"] })));
+    expect((await odd.client.extract(extractInput)).data).toMatchObject({ moodScore: null, highlights: [], summary: "She is well." });
+    const { client, sent } = clientWith(() => chatReply(JSON.stringify({ ...extraction, summary: "" })));
     await expect(client.extract(extractInput)).rejects.toMatchObject({ model: "sarvam-105b" });
+    expect(sent).toHaveLength(2);
   });
+  it("asks again without the JSON schema if Sarvam refuses it", async () => {
+    const { client, sent } = clientWith(() => [400, { error: { message: "unsupported schema", code: "x" } }], () => chatReply(JSON.stringify(extraction)));
+    expect((await client.extract(extractInput)).data.summary).toBe("She is well.");
+    expect(sent[1]!.json.response_format).toBeUndefined();
+  });
+});
+
+const prismState = (latest: string) => triageState({
+  at: new Date("2026-12-26T10:00:00Z"), calledAs: "Amma", age: 74, conditions: "BP", turns: [], latest,
+  medicines: [{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning"], critical: true }],
 });
 
 describe("sarvam-prism", () => {
@@ -117,12 +133,13 @@ describe("sarvam-prism", () => {
         child_alert_urgency: { type: "choice", choice: "call_immediately", confidence: 0.7, probabilities: { none: 0.01, daily_digest: 0.04, notify_soon: 0.17, call_immediately: 0.78 } },
       },
     }]);
-    const state = { parent: { name: "Sunita", age: 74, conditions: "BP" }, criticalMedicines: ["Telmisartan"], recentTurns: [], latestUtterance: "चक्कर आ रहा है" };
+    const state = prismState("चक्कर आ रहा है");
     const { data } = await client.triage({ state });
     const body = sent[0]!.json;
     expect(sent[0]!.path).toBe("/v2/systemone");
     expect(body.model).toBe("sarvam-prism");
-    expect(body.state.latestUtterance).toBe("चक्कर आ रहा है");
+    expect(body.state.latestParentLine).toBe("चक्कर आ रहा है");
+    expect(body.state.medicines.importantDueNow).toEqual([{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning"] }]);
     expect(Object.fromEntries(Object.entries<{ type: string }>(body.questions).map(([k, q]) => [k, q.type]))).toEqual({
       medical_emergency: "noul", missed_critical_medicine: "noul", emotional_distress: "score", memory_confusion_flag: "score", child_alert_urgency: "choice",
     });
@@ -134,7 +151,7 @@ describe("sarvam-prism", () => {
   });
   it("rejects a response with a missing answer rather than reading it as zero risk", async () => {
     const { client } = clientWith(() => [200, { model: "sarvam-prism", usage: {}, answers: { medical_emergency: { type: "noul", noul: 0.1 } } }]);
-    const state = { parent: { name: "", age: 70, conditions: "" }, criticalMedicines: [], recentTurns: [], latestUtterance: "" };
+    const state = prismState("");
     await expect(client.triage({ state })).rejects.toMatchObject({ model: "sarvam-prism" });
   });
 });
@@ -161,7 +178,7 @@ describe("sarvam-vision-v1", () => {
     expect(JSON.parse(sent[0]!.form!.get("schema") as string).properties.medicines.type).toBe("array");
     expect(data.doctor).toBe("Dr. A");
     // The unreadable row has no name, so it is dropped.
-    expect(data.medicines).toEqual([{ name: "Metformin", dosage: "500 mg", slots: ["morning", "night"], food: "after_food", durationDays: 30, purpose: "", confidence: 0.97 }]);
+    expect(data.medicines).toEqual([expect.objectContaining({ name: "Metformin", dosage: "500 mg", slots: ["morning", "night"], food: "after_food", durationDays: 30, purpose: "", confidence: 0.97 })]);
   });
   it("reports a failed job", async () => {
     const { client } = clientWith(() => [200, { job_id: "j", status: "pending", run_id: "r" }], () => [200, { job_id: "j", status: "failed" }]);

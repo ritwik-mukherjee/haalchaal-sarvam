@@ -14,6 +14,8 @@ export interface Facts {
   highlight?: boolean;
   story?: StorySnippet & { english: string };
   summary?: string;
+  /** Something to ask about on the next call. */
+  followUp?: string;
 }
 export interface ScenarioLine { parent: Line; reply: Line; triage: Triage; facts: Facts }
 export interface Scenario {
@@ -70,7 +72,7 @@ export const SCENARIOS: Scenario[] = [
         parent: { text: "Kulkarni Kaku के साथ मंडई जाऊँगी, मेथी लानी है। और Rohan का sweater आज पूरा कर दूँगी!", english: "I'll go to the market with Kulkarni Kaku, I need to get methi. And I'll finish Rohan's sweater today!" },
         reply: { text: "Rohan को तो पता भी नहीं कि कितना सुंदर sweater आ रहा है। धूप में टोपी पहन के जाइएगा, अम्मा।", english: "Rohan has no idea what a beautiful sweater is on its way. Do wear a hat in the sun, Amma." },
         triage: triage(0.01, 0.02, [0.98, 0.015, 0.005], [0.97, 0.02, 0.01], [0.95, 0.04, 0.007, 0.003]),
-        facts: { mood: 4.6, moodLabel: "Bright and busy", memory: 4.7, highlight: true, summary: "She is off to the market for methi with Kulkarni Kaku, and plans to finish your sweater today." },
+        facts: { mood: 4.6, moodLabel: "Bright and busy", memory: 4.7, highlight: true, summary: "She is off to the market for methi with Kulkarni Kaku, and plans to finish your sweater today.", followUp: "Whether the sweater is finished" },
       },
       {
         parent: { text: "हाँ बेटा, पहन लूँगी। चलो, रखती हूँ, कल बात करेंगे।", english: "Yes dear, I will. All right, I'll hang up now, we'll talk tomorrow." },

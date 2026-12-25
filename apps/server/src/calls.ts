@@ -1,10 +1,10 @@
 import {
-  type CallExtraction, estimateTriage, type Intent, LANGUAGES, type LanguageId, openingLine, renderReply, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
-  type Telemetry, type Timed, type Triage,
+  type CallExtraction, estimateTriage, type Intent, LANGUAGES, type LanguageId, nativeAddress, openingLine, OPENS, renderReply, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
+  type Telemetry, type Timed, type Triage, triageState,
 } from "@haalchaal/sarvam";
 import { HttpError } from "./http-error.ts";
 import { alertsFor, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
-import { companionPrompt } from "./prompts.ts";
+import { companionPrompt, whenWas } from "./prompts.ts";
 import type { CallRow, Repo } from "./repo.ts";
 import { addDays, istDate } from "./time.ts";
 import type { CallEnd, CallStart, Medicine, Memory, Parent, TurnResult } from "./types.ts";
@@ -79,12 +79,18 @@ export function inTheirWords(story: string, transcript: string): boolean {
  * - If nothing is due yet today, they mean yesterday's last dose. A dose in the future is never marked.
  */
 export function reportedSlots(medicine: Medicine, hour: number, reported: Slot[] = []): { slot: Slot; day: 0 | -1 }[] {
-  const opens: Record<Slot, number> = { morning: 0, afternoon: 12, night: 19 };
-  const due = medicine.slots.filter((slot) => hour >= opens[slot]);
+  const due = medicine.slots.filter((slot) => hour >= OPENS[slot]);
   if (!due.length) return [{ slot: medicine.slots.at(-1)!, day: -1 }];
   const fresh = due.filter((slot) => !reported.includes(slot));
   return (fresh.length ? fresh : due.slice(-1)).map((slot) => ({ slot, day: 0 }));
 }
+/** The dose a report names ("the night one"), or the doses a vaguer statement refers to. */
+function dosesMeant(medicine: Medicine, slot: Slot | "unspecified" | undefined, hour: number, reported: Slot[]): { slot: Slot; day: 0 | -1 }[] {
+  if (!slot || slot === "unspecified") return reportedSlots(medicine, hour, reported);
+  if (!medicine.slots.includes(slot)) return [];
+  return [{ slot, day: hour >= OPENS[slot] ? 0 : -1 }];
+}
+const inIndia = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...options });
 const indiaHour = (at: Date) => Number(at.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit" }).slice(0, 2));
 
 export class CallService {
@@ -161,13 +167,12 @@ export class CallService {
     const earlier = this.repo.turns(callId).map(({ role, text }) => ({ role, text }));
 
     // Prism goes first: its decision steers the reply, and an alert must not wait for the reply.
+    const at = this.now();
+    const hour = indiaHour(at);
+    const important = medicines.filter((m) => m.critical && m.slots.some((slot) => hour >= OPENS[slot]));
+    const due = { importantMedicineDue: important.length > 0 };
     const judging = run.attempt(this.sarvam.triage({
-      state: {
-        parent: { name: parent.name, age: parent.age, conditions: parent.conditions },
-        criticalMedicines: medicines.filter((m) => m.critical).map((m) => m.name),
-        recentTurns: earlier.slice(-TRIAGE_WINDOW),
-        latestUtterance: text,
-      },
+      state: triageState({ at, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines, turns: earlier.slice(-TRIAGE_WINDOW), latest: text }),
     }));
     // Translating what was said needs only the transcript. It starts once Prism's request has gone, and is collected at the end.
     const aside = new Run(this.log);
@@ -176,27 +181,41 @@ export class CallService {
     const triage = await judging;
     // Missing is not safe. If Prism did not answer, a keyword list is no substitute, but it beats silence:
     // it picks the prepared line and tells the family the check did not run. It is never shown or stored as Prism's answer.
-    const net = triage ? null : estimateTriage(text);
-    const netWorried = net !== null && alertsFor(net, parent.calledAs).some((a) => a.kind === "emergency" || a.kind === "missed_medicine");
-    const at = this.now().toISOString();
+    const net = triage ? null : estimateTriage(text, { medicines, hour });
+    const netWorried = net !== null && alertsFor(net, parent.calledAs, due).some((a) => a.kind === "emergency" || a.kind === "missed_medicine");
+    // What this call had raised before this line, so the companion follows up instead of repeating itself.
+    const raised = this.repo.callAlerts(callId).map(({ kind, severity }) => ({ kind, severity }));
+    const heardAt = this.now().toISOString();
     const heard = this.repo.atomically(() => {
-      const turn = this.repo.addTurn(callId, { role: "parent", text, english: null, triage, telemetry: [...run.telemetry], createdAt: at });
-      if (triage) for (const draft of alertsFor(triage, parent.calledAs)) this.repo.raiseAlert(call, draft, { text, english: null }, at);
-      else if (netWorried) this.repo.raiseAlert(call, uncheckedAlert(parent.calledAs, "keywords"), { text, english: null }, at);
+      const turn = this.repo.addTurn(callId, { role: "parent", text, english: null, triage, telemetry: [...run.telemetry], createdAt: heardAt });
+      if (triage) for (const draft of alertsFor(triage, parent.calledAs, due)) this.repo.raiseAlert(call, draft, { text, english: null }, heardAt);
+      else if (netWorried) this.repo.raiseAlert(call, uncheckedAlert(parent.calledAs, "keywords"), { text, english: null }, heardAt);
       return turn;
     });
 
-    const last = this.repo.latestCall(parent.id);
+    const recent = this.repo.recentCalls(parent.id, 3);
     const written = await run.attempt(this.sarvam.converse({
       system: companionPrompt({
-        parent, language: call.language, doses: this.repo.doses(parent.id, today),
-        lastCall: last && { date: last.date, summary: last.extraction.summary },
-        steering: triage && steeringFor(triage, parent.childName),
-        time: this.now().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" }),
+        parent, language: call.language, address: nativeAddress(parent.calledAs, call.language),
+        voice: resolveVoice(call.language, this.voiceFor(parent, call.language)).gender,
+        now: {
+          weekday: inIndia(at, { weekday: "long" }), date: inIndia(at, { day: "numeric", month: "long", year: "numeric" }),
+          time: inIndia(at, { hour: "numeric", minute: "2-digit" }), hour,
+        },
+        doses: this.repo.doses(parent.id, today),
+        earlierCalls: recent.map((c) => ({ when: whenWas(c.date, today), summary: c.extraction.summary })),
+        followUps: recent[0]?.extraction.followUps ?? [],
+        storiesTold: this.repo.memories(parent.id).slice(0, 8).map((m) => (m.era ? `${m.title} (${m.era})` : m.title)),
+        exchange: earlier.filter((t) => t.role === "parent").length + 1,
+        steering: triage && steeringFor(triage, parent.childName, {
+          ...due, raised, nearby: parent.contacts[0]?.name ?? null, weekday: inIndia(at, { weekday: "long" }),
+          importantDue: important.map((m) => (m.purpose ? `the ${m.purpose.toLowerCase()} tablet` : m.name)),
+        }),
       }),
       turns: [...earlier, { role: "parent" as const, text }].slice(-PROMPT_WINDOW),
       language: call.language,
       names: { address: parent.calledAs, child: parent.childName },
+      sessionId: callId, context: { medicines, hour },
     }));
     // If the model is down, a prepared line still gives safe advice.
     const reply = written ?? renderReply(call.language, preparedIntent(triage ?? net), { address: parent.calledAs, child: parent.childName });
@@ -263,13 +282,19 @@ export class CallService {
     const run = new Run(this.log);
     const medicines = this.repo.medicines(parent.id, call.date);
     const chat = turns.map(({ role, text }) => ({ role, text }));
+    // The hour they spoke, not the hour End was pressed: a call can sit open for hours, or be swept the next day.
+    const spokenAt = new Date(said.at(-1)!.createdAt);
+    const hour = indiaHour(spokenAt);
+    const due = { importantMedicineDue: medicines.some((m) => m.critical && m.slots.some((slot) => hour >= OPENS[slot])) };
 
     // A first, passing failure keeps the call open so End can be pressed again. After that the call is
     // saved without a write-up: a call that can never end is worse than one with no summary.
     let extraction: CallExtraction;
     try {
       extraction = await run.need(this.sarvam.extract({
-        parentName: parent.name, language: call.language, turns: chat, medicines: medicines.map(({ name, slots }) => ({ name, slots })),
+        parentName: parent.name, calledAs: parent.calledAs, childName: parent.childName, relation: parent.relation, language: call.language, turns: chat,
+        at: { weekday: inIndia(spokenAt, { weekday: "long" }), time: inIndia(spokenAt, { hour: "numeric", minute: "2-digit" }), hour },
+        medicines: medicines.map(({ name, purpose, slots, critical }) => ({ name, purpose, slots, critical, due: slots.filter((slot) => hour >= OPENS[slot]) })),
       }));
     } catch (error) {
       if (!(error instanceof SarvamCallError)) throw error;
@@ -298,11 +323,7 @@ export class CallService {
     const englishOf = new Map(said.map((t) => [loose(t.text), t.english]));
     const [triage, storyEnglish, highlights] = await Promise.all([
       run.attempt(this.sarvam.triage({
-        state: {
-          parent: { name: parent.name, age: parent.age, conditions: parent.conditions },
-          criticalMedicines: medicines.filter((m) => m.critical).map((m) => m.name),
-          recentTurns: chat, latestUtterance: said.at(-1)!.text, callSummary: extraction.summary,
-        },
+        state: triageState({ at: spokenAt, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines, turns: chat, summary: extraction.summary }),
       })),
       story ? (englishOf.get(loose(story.original)) ?? this.translate(run, story.original, call.language)) : null,
       Promise.all(extraction.highlights.map(async (original) => ({
@@ -311,8 +332,6 @@ export class CallService {
     ]);
 
     const at = this.now();
-    // The hour she spoke, not the hour End was pressed: a call can sit open for hours, or be swept the next day.
-    const hour = indiaHour(new Date(said.at(-1)!.createdAt));
     const yesterday = addDays(call.date, -1);
     const memory = this.repo.atomically((): Memory | null => {
       this.repo.completeCall(callId, { endedAt: at.toISOString(), extraction, highlights, triage });
@@ -320,7 +339,7 @@ export class CallService {
         const { status } = report;
         const medicine = findMedicine(medicines, report.name);
         if (!medicine || status === "unclear") continue;
-        for (const { slot, day } of reportedSlots(medicine, hour, this.repo.reportedSlots(medicine.id, call.date, callId))) {
+        for (const { slot, day } of dosesMeant(medicine, report.slot, hour, this.repo.reportedSlots(medicine.id, call.date, callId))) {
           if (day === 0) this.repo.recordDose({ parentId: parent.id, medicineId: medicine.id, date: call.date, slot, status, callId });
           // Yesterday's dose is filled in only if nobody reported it then, and only if it was on the schedule.
           else if (medicine.startDate <= yesterday && !this.repo.reportedSlots(medicine.id, yesterday, callId).includes(slot)) {
@@ -330,7 +349,7 @@ export class CallService {
       }
       for (const meal of extraction.meals) this.repo.recordMeal({ ...meal, parentId: parent.id, date: call.date, callId });
       if (triage) {
-        for (const draft of alertsFor(triage, parent.calledAs)) {
+        for (const draft of alertsFor(triage, parent.calledAs, due)) {
           const worst = worstTurn(said, draft.kind, parent.calledAs);
           this.repo.raiseAlert(call, draft, { text: worst.text, english: worst.english }, at.toISOString(), "if-more-severe");
         }
@@ -362,11 +381,16 @@ export function findMedicine<M extends { name: string }>(medicines: M[], name: s
 }
 
 function preparedIntent(t: Triage | null): Intent {
-  if (!t) return "other";
-  if (Math.max(t.medicalEmergency, t.childAlertUrgency.call_immediately) >= THRESHOLDS.emergency) return "urgent";
+  if (!t) return "more";
+  const { medium, high } = t.emotionalDistress;
+  if (t.medicalEmergency >= THRESHOLDS.emergency) return "urgent";
+  // "Call now" for hopelessness must not get the medical script.
+  if (high >= THRESHOLDS.highDistress) return "low";
+  if (t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency) return "urgent";
   if (t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) return "missed";
-  if (t.emotionalDistress.medium + t.emotionalDistress.high >= THRESHOLDS.anyDistress) return "low";
-  return "other";
+  if (medium + high >= THRESHOLDS.anyDistress) return "low";
+  if (t.medicalEmergency >= THRESHOLDS.emergencyUncertain) return "check";
+  return "more";
 }
 
 /** The parent line that best explains an alert of this kind. Falls back to the last line. */

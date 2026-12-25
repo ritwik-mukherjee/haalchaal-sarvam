@@ -91,5 +91,7 @@ export interface CallEnd {
 export interface PrescriptionResult { id: string; scan: PrescriptionScan; telemetry: Telemetry }
 export interface Status {
   mode: SarvamMode;
+  /** The probabilities at which an alert is raised, so the panel always draws the real line. */
+  thresholds: { emergency: number; missedMedicine: number };
   models: { id: string; product: string; role: string }[];
 }

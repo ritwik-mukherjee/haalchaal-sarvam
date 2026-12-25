@@ -1,7 +1,7 @@
 import type { LanguageId } from "./languages.ts";
 
 /** Demo Mode's fallback lines for unscripted talk. {you} is the parent's address, {child} the child's name. */
-export type Intent = "opening" | "urgent" | "missed" | "good" | "low" | "story" | "other" | "bye";
+export type Intent = "opening" | "urgent" | "missed" | "good" | "low" | "story" | "check" | "askFood" | "askMedicine" | "askSleep" | "askMemory" | "more" | "bye";
 
 export const REPLY_ENGLISH: Record<Intent, string> = {
   opening: "Namaste {you}! How are you today?",
@@ -10,7 +10,12 @@ export const REPLY_ENGLISH: Record<Intent, string> = {
   good: "That's very good to hear, {you}. What else happened today?",
   low: "I understand, {you}. I'm here, tell me more. Shall we ask {child} to call this evening?",
   story: "What a lovely memory, {you}! What happened next?",
-  other: "I see, {you}. Have you eaten, and taken your medicines today?",
+  askFood: "I see, {you}. Have you eaten today?",
+  askMedicine: "I see, {you}. Have you taken today's medicines?",
+  askSleep: "I see, {you}. Did you sleep well last night?",
+  askMemory: "{you}, is anything from your childhood on your mind today? Do tell me.",
+  more: "I see, {you}. Tell me more.",
+  check: "I see, {you}. Do you feel that way right now as well?",
   bye: "Take care, {you}. We'll talk again tomorrow.",
 };
 
@@ -22,7 +27,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "ये तो बहुत अच्छी बात है, {you}। और आज क्या-क्या हुआ?",
     low: "समझ सकते हैं, {you}। हम यहीं हैं, बताइए। {child} को बोलें कि शाम को call करे?",
     story: "कितनी प्यारी याद है, {you}! फिर क्या हुआ?",
-    other: "अच्छा, {you}। खाना खा लिया? आज की दवाई हो गई?",
+    askFood: "अच्छा, {you}। खाना खा लिया?",
+    askMedicine: "अच्छा, {you}। आज की दवाई हो गई?",
+    askSleep: "अच्छा, {you}। रात को नींद ठीक से आई?",
+    askMemory: "{you}, आज बचपन की कोई बात याद आ रही है? सुनाइए ना।",
+    more: "अच्छा, {you}। और बताइए।",
+    check: "अच्छा, {you}। अभी इस वक़्त भी ऐसा लग रहा है?",
     bye: "अपना ध्यान रखिए, {you}। कल फिर बात करेंगे।",
   },
   hindi: {
@@ -32,7 +42,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "यह सुनकर बहुत अच्छा लगा, {you}। आज और क्या हुआ?",
     low: "हम समझते हैं, {you}। हम यहीं हैं, मन की बात कहिए। {child} से कहें कि शाम को फ़ोन करे?",
     story: "कितनी सुंदर याद है, {you}! फिर क्या हुआ?",
-    other: "अच्छा, {you}। आज खाना खा लिया? दवाई ले ली?",
+    askFood: "अच्छा, {you}। आज खाना खा लिया?",
+    askMedicine: "अच्छा, {you}। दवाई ले ली?",
+    askSleep: "अच्छा, {you}। रात को नींद ठीक से आई?",
+    askMemory: "{you}, आज बचपन की कोई बात याद आ रही है? सुनाइए ना।",
+    more: "अच्छा, {you}। और बताइए।",
+    check: "अच्छा, {you}। अभी इस समय भी ऐसा लग रहा है?",
     bye: "अपना ख़याल रखिए, {you}। कल फिर बात करेंगे।",
   },
   marathi: {
@@ -42,7 +57,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "हे ऐकून खूप छान वाटलं, {you}. आज अजून काय काय झालं?",
     low: "समजतंय, {you}. आम्ही इथेच आहोत, बोला. {child} ला संध्याकाळी फोन करायला सांगू का?",
     story: "किती सुंदर आठवण, {you}! मग पुढे काय झालं?",
-    other: "बरं, {you}. आज जेवण झालं का? औषधं घेतली का?",
+    askFood: "बरं, {you}. आज जेवण झालं का?",
+    askMedicine: "बरं, {you}. औषधं घेतली का?",
+    askSleep: "बरं, {you}. रात्री झोप नीट लागली का?",
+    askMemory: "{you}, लहानपणीची एखादी आठवण सांगा ना?",
+    more: "बरं, {you}. अजून सांगा.",
+    check: "बरं, {you}. आत्ता पण तसंच वाटतंय का?",
     bye: "काळजी घ्या, {you}. उद्या परत बोलूया.",
   },
   tamil: {
@@ -52,7 +72,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "கேட்கவே சந்தோஷமா இருக்கு, {you}. இன்னைக்கு வேற என்ன நடந்தது?",
     low: "புரியுது, {you}. நாங்க இங்கேயே இருக்கோம், சொல்லுங்க. சாயந்திரம் {child} கூப்பிடச் சொல்லட்டுமா?",
     story: "எவ்வளவு அழகான நினைவு, {you}! அப்புறம் என்ன ஆச்சு?",
-    other: "சரி, {you}. சாப்பிட்டீங்களா? இன்னைக்கு மருந்து எடுத்துக்கிட்டீங்களா?",
+    askFood: "சரி, {you}. சாப்பிட்டீங்களா?",
+    askMedicine: "சரி, {you}. இன்னைக்கு மருந்து எடுத்துக்கிட்டீங்களா?",
+    askSleep: "சரி, {you}. ராத்திரி நல்லா தூங்கினீங்களா?",
+    askMemory: "{you}, சின்ன வயசு ஞாபகம் ஏதாவது சொல்லுங்களேன்?",
+    more: "சரி, {you}. அப்புறம் சொல்லுங்க.",
+    check: "சரி, {you}. இப்பவும் அப்படித்தான் இருக்கா?",
     bye: "உடம்பைப் பார்த்துக்கோங்க, {you}. நாளைக்கு மறுபடியும் பேசலாம்.",
   },
   telugu: {
@@ -62,7 +87,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "వినడానికి చాలా సంతోషంగా ఉంది, {you}. ఈ రోజు ఇంకేం జరిగింది?",
     low: "అర్థమైంది, {you}. మేము ఇక్కడే ఉన్నాం, చెప్పండి. సాయంత్రం {child} ని ఫోన్ చేయమని చెప్పమంటారా?",
     story: "ఎంత అందమైన జ్ఞాపకం, {you}! తర్వాత ఏమైంది?",
-    other: "సరే, {you}. భోజనం చేశారా? ఈ రోజు మందులు వేసుకున్నారా?",
+    askFood: "సరే, {you}. భోజనం చేశారా?",
+    askMedicine: "సరే, {you}. ఈ రోజు మందులు వేసుకున్నారా?",
+    askSleep: "సరే, {you}. రాత్రి నిద్ర బాగా పట్టిందా?",
+    askMemory: "{you}, మీ చిన్నప్పటి జ్ఞాపకం ఏదైనా చెప్పండి?",
+    more: "సరే, {you}. ఇంకా చెప్పండి.",
+    check: "సరే, {you}. ఇప్పుడు కూడా అలాగే ఉందా?",
     bye: "జాగ్రత్తగా ఉండండి, {you}. రేపు మళ్ళీ మాట్లాడుకుందాం.",
   },
   bengali: {
@@ -72,7 +102,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "শুনে খুব ভালো লাগল, {you}। আজ আর কী কী হলো?",
     low: "বুঝতে পারছি, {you}। আমরা এখানেই আছি, বলুন। {child} কে সন্ধ্যায় ফোন করতে বলব?",
     story: "কী সুন্দর স্মৃতি, {you}! তারপর কী হলো?",
-    other: "আচ্ছা, {you}। আজ খাওয়া হয়েছে? ওষুধ খেয়েছেন?",
+    askFood: "আচ্ছা, {you}। আজ খাওয়া হয়েছে?",
+    askMedicine: "আচ্ছা, {you}। ওষুধ খেয়েছেন?",
+    askSleep: "আচ্ছা, {you}। রাতে ঘুম ভালো হয়েছে?",
+    askMemory: "{you}, ছোটবেলার কোনো গল্প বলুন না?",
+    more: "আচ্ছা, {you}। আর বলুন।",
+    check: "আচ্ছা, {you}। এখনও কি ওরকম লাগছে?",
     bye: "নিজের খেয়াল রাখবেন, {you}। কাল আবার কথা হবে।",
   },
   kannada: {
@@ -82,7 +117,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "ಕೇಳಿ ತುಂಬಾ ಸಂತೋಷವಾಯಿತು, {you}. ಇವತ್ತು ಇನ್ನೇನು ನಡೆಯಿತು?",
     low: "ಅರ್ಥವಾಗುತ್ತದೆ, {you}. ನಾವು ಇಲ್ಲೇ ಇದ್ದೇವೆ, ಹೇಳಿ. ಸಂಜೆ ಕರೆ ಮಾಡಲು {child} ಗೆ ಹೇಳೋಣವೇ?",
     story: "ಎಷ್ಟು ಸುಂದರವಾದ ನೆನಪು, {you}! ಆಮೇಲೆ ಏನಾಯಿತು?",
-    other: "ಸರಿ, {you}. ಊಟ ಆಯ್ತಾ? ಇವತ್ತು ಔಷಧಿ ತೆಗೆದುಕೊಂಡಿರಾ?",
+    askFood: "ಸರಿ, {you}. ಊಟ ಆಯ್ತಾ?",
+    askMedicine: "ಸರಿ, {you}. ಇವತ್ತು ಔಷಧಿ ತೆಗೆದುಕೊಂಡಿರಾ?",
+    askSleep: "ಸರಿ, {you}. ರಾತ್ರಿ ನಿದ್ದೆ ಚೆನ್ನಾಗಿ ಬಂತಾ?",
+    askMemory: "{you}, ನಿಮ್ಮ ಚಿಕ್ಕಂದಿನ ನೆನಪು ಏನಾದರೂ ಹೇಳಿ?",
+    more: "ಸರಿ, {you}. ಇನ್ನೂ ಹೇಳಿ.",
+    check: "ಸರಿ, {you}. ಈಗಲೂ ಹಾಗೇ ಅನಿಸ್ತಿದೆಯಾ?",
     bye: "ಆರೋಗ್ಯ ನೋಡಿಕೊಳ್ಳಿ, {you}. ನಾಳೆ ಮತ್ತೆ ಮಾತಾಡೋಣ.",
   },
   gujarati: {
@@ -92,7 +132,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "સાંભળીને ખૂબ આનંદ થયો, {you}. આજે બીજું શું થયું?",
     low: "સમજાય છે, {you}. અમે અહીં જ છીએ, કહો. {child} ને સાંજે ફોન કરવાનું કહીએ?",
     story: "કેટલી સુંદર યાદ છે, {you}! પછી શું થયું?",
-    other: "સારું, {you}. આજે જમ્યા? દવા લીધી?",
+    askFood: "સારું, {you}. આજે જમ્યા?",
+    askMedicine: "સારું, {you}. દવા લીધી?",
+    askSleep: "સારું, {you}. રાત્રે ઊંઘ બરાબર આવી?",
+    askMemory: "{you}, નાનપણની કોઈ વાત કહો ને?",
+    more: "સારું, {you}. બીજું કહો.",
+    check: "સારું, {you}. અત્યારે પણ એવું લાગે છે?",
     bye: "ધ્યાન રાખજો, {you}. કાલે ફરી વાત કરીશું.",
   },
   malayalam: {
@@ -102,7 +147,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "കേട്ടിട്ട് വളരെ സന്തോഷം, {you}. ഇന്ന് വേറെ എന്തൊക്കെ ഉണ്ടായി?",
     low: "മനസ്സിലാകുന്നു, {you}. ഞങ്ങൾ ഇവിടെയുണ്ട്, പറയൂ. വൈകുന്നേരം വിളിക്കാൻ {child} നോട് പറയട്ടെ?",
     story: "എത്ര മനോഹരമായ ഓർമ്മ, {you}! പിന്നെ എന്തുണ്ടായി?",
-    other: "ശരി, {you}. ഭക്ഷണം കഴിച്ചോ? ഇന്ന് മരുന്ന് കഴിച്ചോ?",
+    askFood: "ശരി, {you}. ഭക്ഷണം കഴിച്ചോ?",
+    askMedicine: "ശരി, {you}. ഇന്ന് മരുന്ന് കഴിച്ചോ?",
+    askSleep: "ശരി, {you}. രാത്രി നന്നായി ഉറങ്ങിയോ?",
+    askMemory: "{you}, കുട്ടിക്കാലത്തെ ഒരു ഓർമ്മ പറയാമോ?",
+    more: "ശരി, {you}. പിന്നെ പറയൂ.",
+    check: "ശരി, {you}. ഇപ്പോഴും അങ്ങനെ തോന്നുന്നുണ്ടോ?",
     bye: "ശ്രദ്ധിക്കണേ, {you}. നാളെ വീണ്ടും സംസാരിക്കാം.",
   },
   odia: {
@@ -112,7 +162,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "ଶୁଣି ବହୁତ ଖୁସି ଲାଗିଲା, {you}। ଆଜି ଆଉ କ'ଣ ହେଲା?",
     low: "ବୁଝୁଛୁ, {you}। ଆମେ ଏଠି ଅଛୁ, କୁହନ୍ତୁ। ସନ୍ଧ୍ୟାରେ ଫୋନ୍ କରିବାକୁ {child} ଙ୍କୁ କହିବୁ କି?",
     story: "କେତେ ସୁନ୍ଦର ସ୍ମୃତି, {you}! ତା'ପରେ କ'ଣ ହେଲା?",
-    other: "ଆଚ୍ଛା, {you}। ଆଜି ଖାଇଲେ କି? ଔଷଧ ଖାଇଲେ କି?",
+    askFood: "ଆଚ୍ଛା, {you}। ଆଜି ଖାଇଲେ କି?",
+    askMedicine: "ଆଚ୍ଛା, {you}। ଔଷଧ ଖାଇଲେ କି?",
+    askSleep: "ଆଚ୍ଛା, {you}। ରାତିରେ ନିଦ ଭଲ ହେଲା କି?",
+    askMemory: "{you}, ପିଲାଦିନର କିଛି କଥା କୁହନ୍ତୁ ନା?",
+    more: "ଆଚ୍ଛା, {you}। ଆଉ କୁହନ୍ତୁ।",
+    check: "ଆଚ୍ଛା, {you}। ଏବେ ବି ସେମିତି ଲାଗୁଛି କି?",
     bye: "ନିଜର ଯତ୍ନ ନିଅନ୍ତୁ, {you}। କାଲି ପୁଣି କଥା ହେବା।",
   },
   punjabi: {
@@ -122,7 +177,12 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     good: "ਸੁਣ ਕੇ ਬਹੁਤ ਚੰਗਾ ਲੱਗਾ, {you}। ਅੱਜ ਹੋਰ ਕੀ ਹੋਇਆ?",
     low: "ਅਸੀਂ ਸਮਝਦੇ ਹਾਂ, {you}। ਅਸੀਂ ਇੱਥੇ ਹੀ ਹਾਂ, ਦੱਸੋ। {child} ਨੂੰ ਸ਼ਾਮ ਨੂੰ ਫ਼ੋਨ ਕਰਨ ਲਈ ਕਹੀਏ?",
     story: "ਕਿੰਨੀ ਸੋਹਣੀ ਯਾਦ ਹੈ, {you}! ਫਿਰ ਕੀ ਹੋਇਆ?",
-    other: "ਅੱਛਾ, {you}। ਅੱਜ ਰੋਟੀ ਖਾ ਲਈ? ਦਵਾਈ ਲੈ ਲਈ?",
+    askFood: "ਅੱਛਾ, {you}। ਅੱਜ ਰੋਟੀ ਖਾ ਲਈ?",
+    askMedicine: "ਅੱਛਾ, {you}। ਦਵਾਈ ਲੈ ਲਈ?",
+    askSleep: "ਅੱਛਾ, {you}। ਰਾਤ ਨੂੰ ਨੀਂਦ ਠੀਕ ਆਈ?",
+    askMemory: "{you}, ਬਚਪਨ ਦੀ ਕੋਈ ਗੱਲ ਸੁਣਾਓ ਨਾ?",
+    more: "ਅੱਛਾ, {you}। ਹੋਰ ਦੱਸੋ।",
+    check: "ਅੱਛਾ, {you}। ਹੁਣ ਵੀ ਉਵੇਂ ਲੱਗ ਰਿਹਾ ਹੈ?",
     bye: "ਆਪਣਾ ਖ਼ਿਆਲ ਰੱਖਿਓ, {you}। ਕੱਲ੍ਹ ਫਿਰ ਗੱਲ ਕਰਾਂਗੇ।",
   },
 };
@@ -134,11 +194,12 @@ const ADDRESS: Record<string, Partial<Record<LanguageId, string>>> = {
   maa: { hinglish: "माँ", hindi: "माँ", marathi: "आई", tamil: "அம்மா", telugu: "అమ్మా", bengali: "মা", kannada: "ಅಮ್ಮ", gujarati: "મા", malayalam: "അമ്മേ", odia: "ମା", punjabi: "ਮਾਂ" },
   papa: { hinglish: "पापा", hindi: "पापा", marathi: "बाबा", tamil: "அப்பா", telugu: "నాన్నా", bengali: "বাবা", kannada: "ಅಪ್ಪ", gujarati: "પપ્પા", malayalam: "അച്ഛാ", odia: "ବାପା", punjabi: "ਪਾਪਾ" },
 };
-const forms = (address: string, language: LanguageId) => ADDRESS[address.trim().toLowerCase()]?.[language] ?? address;
+/** "Amma" in the script of the call, so it is spoken natively. Other names are returned as given. */
+export const nativeAddress = (address: string, language: LanguageId) => ADDRESS[address.trim().toLowerCase()]?.[language] ?? address;
 const fill = (template: string, you: string, child: string) => template.replaceAll("{you}", you).replaceAll("{child}", child);
 
 export const renderReply = (language: LanguageId, intent: Intent, names: { address: string; child: string }): string =>
-  fill(REPLIES[language][intent], forms(names.address, language), names.child);
+  fill(REPLIES[language][intent], nativeAddress(names.address, language), names.child);
 
 /** The first line of an unscripted call. A fixed greeting starts the call without waiting for the model. */
 export const openingLine = (language: LanguageId, address: string): string =>
