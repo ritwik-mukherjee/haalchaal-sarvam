@@ -3,13 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "description": "HaalChaal: a voice-first companion that checks in on ageing parents in their own language, built on Sarvam AI.",
+  "license": "MIT",
+  "keywords": ["sarvam", "sarvam-ai", "sarvamai", "saaras", "bulbul", "sarvam-prism", "sarvam-105b", "sarvam-vision", "mayura", "indic", "voice-agent", "elder-care"],
   "type": "module",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": "^22.22.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "concurrently -k -n server,web -c yellow,cyan \"npm:dev:server\" \"npm:dev:web\"",

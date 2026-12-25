@@ -1,0 +1,4 @@
+# Sarvam's official skill pack, kept for coding agents. Not application code.
+.agents/** linguist-vendored linguist-documentation
+package-lock.json linguist-generated
+*.png binary
