@@ -10,8 +10,11 @@ const LOOK = {
   info: { label: "Worth knowing", icon: Info, box: "border-line bg-paper", badge: "bg-shell text-ink" },
 } as const;
 
-export function AlertCard({ alert, calledAs, compact = false }: { alert: StoredAlert; calledAs: string; compact?: boolean }) {
+export function AlertCard({ alert: given, calledAs, compact = false }: { alert: StoredAlert; calledAs: string; compact?: boolean }) {
   const resolve = useResolveAlert();
+  // The server's answer shows at once, wherever the alert came from (a query, or a saved call result).
+  // An alert the server has reopened since has a new createdAt, so it is not shown as dealt with.
+  const alert = resolve.data && resolve.data.createdAt === given.createdAt && !given.resolution ? resolve.data : given;
   const look = LOOK[alert.severity];
   const done = alert.resolution !== null;
   return (
@@ -21,7 +24,8 @@ export function AlertCard({ alert, calledAs, compact = false }: { alert: StoredA
           <look.icon className="size-4" aria-hidden />{look.label}
         </span>
         <span className="text-soft">{dayOf(alert.createdAt)}, {time(alert.createdAt)}</span>
-        <span className="text-soft">Prism: {percent(alert.probability)} likely</span>
+        {alert.probability !== null && <span className="text-soft">Prism: {percent(alert.probability)} likely</span>}
+        {(given.count ?? 1) > 1 && <span className="font-semibold">{given.count} times</span>}
       </div>
       <h3 className="mt-3 text-xl">{alert.title}</h3>
       <p className="mt-1">{alert.detail}</p>

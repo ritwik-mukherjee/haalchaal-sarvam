@@ -10,6 +10,7 @@ export { openingLine, renderReply, type Intent } from "./replies.ts";
 export { DEMO_PRESCRIPTIONS } from "./samples.ts";
 export { LiveSarvamClient } from "./live.ts";
 export { DemoSarvamClient } from "./demo.ts";
+export { estimateTriage } from "./demo-understanding.ts";
 
 /** Live when a key is present, unless Demo Mode is forced. */
 export function createSarvamClient(options: { apiKey?: string | undefined; forceDemo?: boolean }): SarvamClient {

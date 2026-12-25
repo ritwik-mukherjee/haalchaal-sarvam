@@ -122,7 +122,9 @@ describe("a call where Amma feels dizzy", () => {
   it("cannot be ended twice or continued afterwards", async () => {
     const { callId } = await playScenario("missed-bp", 1);
     await api("POST", `/calls/${callId}/end`);
-    expect((await api("POST", `/calls/${callId}/end`)).status).toBe(409);
+    const again = await api<CallEnd>("POST", `/calls/${callId}/end`); // a repeated End is safe and returns the saved record
+    expect(again.status).toBe(200);
+    expect(again.body.call!.id).toBe(callId);
     expect((await api("POST", `/calls/${callId}/turns`, { text: "हाँ" })).status).toBe(409);
   });
 });

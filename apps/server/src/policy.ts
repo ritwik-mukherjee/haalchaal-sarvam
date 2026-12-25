@@ -1,7 +1,7 @@
 import type { Triage } from "@haalchaal/sarvam";
 import type { AlertKind, Severity } from "./types.ts";
 
-export interface AlertDraft { kind: AlertKind; severity: Severity; title: string; detail: string; probability: number }
+export interface AlertDraft { kind: AlertKind; severity: Severity; title: string; detail: string; /** Null when Prism did not answer. */ probability: number | null }
 
 /**
  * Thresholds on Prism's calibrated probabilities. They are uneven on purpose:
@@ -17,6 +17,8 @@ export const THRESHOLDS = {
   anyDistress: 0.65,
   significantConfusion: 0.5,
   anyConfusion: 0.65,
+  /** Prism's own answer to "what should happen": notify soon or call now, when nothing more specific fired. */
+  checkIn: 0.6,
 } as const;
 
 export const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
@@ -44,8 +46,20 @@ export function alertsFor(t: Triage, calledAs: string): AlertDraft[] {
   const { mild, significant } = t.memoryConfusion;
   if (significant >= THRESHOLDS.significantConfusion) add("memory", "warning", significant, "Clear signs of confusion", "Worth mentioning to the doctor if it happens again.");
   else if (mild + significant >= THRESHOLDS.anyConfusion) add("memory", "info", mild + significant, "Small recall slip", "One slip is common. The trend matters more.");
+
+  // Prism was also asked what should happen. If it says the child should hear soon and nothing above explains why, pass that on.
+  const soon = t.childAlertUrgency.notify_soon + t.childAlertUrgency.call_immediately;
+  if (!drafts.length && soon >= THRESHOLDS.checkIn) add("check_in", "warning", soon, `Check in with ${calledAs} soon`, "Prism suggests getting in touch within a few hours.");
   return drafts;
 }
+
+/** Raised when Prism did not answer. It carries no probability, because nothing was measured. */
+export const uncheckedAlert = (calledAs: string, why: "keywords" | "call"): AlertDraft => ({
+  kind: "unchecked", severity: "warning", probability: null, title: "The safety check did not run",
+  detail: why === "keywords"
+    ? `Prism was unavailable. ${calledAs}'s words matched a warning keyword, so please check on them.`
+    : `Prism was unavailable for part of this call. Read the summary, and call ${calledAs} if anything worries you.`,
+});
 
 /** Prism decides first, and its decision shapes what the conversation model is told to do next. */
 export function steeringFor(t: Triage, child: string): string | null {
@@ -60,5 +74,9 @@ export function steeringFor(t: Triage, child: string): string | null {
   }
   if (t.emotionalDistress.medium + t.emotionalDistress.high >= THRESHOLDS.anyDistress) return `CARE: they sound low. Acknowledge the feeling first. Offer to ask ${child} to call.`;
   if (t.memoryConfusion.significant >= THRESHOLDS.significantConfusion) return "CARE: they seem confused. Never correct or quiz them. Answer simply, even if they have asked before.";
+  const soon = t.childAlertUrgency.notify_soon + t.childAlertUrgency.call_immediately;
+  if (emergencyRisk(t) >= THRESHOLDS.emergencyUncertain || soon >= THRESHOLDS.checkIn) {
+    return "CARE: something may need attention. Ask one gentle question about how they feel right now, then listen. Do not change the subject.";
+  }
   return null;
 }

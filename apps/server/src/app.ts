@@ -6,33 +6,49 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { CallService, sameMedicine, type TurnInput } from "./calls.ts";
+import { randomUUID } from "node:crypto";
+import { CallService, describeSarvamFailure, findMedicine, type Log, SILENT, type TurnInput } from "./calls.ts";
 import { ROOT } from "./config.ts";
 import type { Db } from "./db.ts";
 import { HttpError } from "./http-error.ts";
-import { SEVERITY_ORDER } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
 import { addDays, istDate } from "./time.ts";
 import type { Dashboard, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
 
 const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
+/** The names this computer answers to. The server also listens on 127.0.0.1 only (main.ts). */
+const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_UPLOAD = 15 * 1024 * 1024;
 
-const text = (max: number) => z.string().trim().max(max);
-const required = (max: number) => text(max).min(1);
+// Every message here is read by a family member, so each is a plain sentence. See `body()` for the field names.
+const text = (max: number) => z.string("Fill this in.").trim().max(max, `Keep this to ${max} characters or fewer.`);
+const required = (max: number) => text(max).min(1, "This can't be left empty.");
 const parentBody = z.object({
-  name: required(80), calledAs: required(40), relation: required(40), age: z.number().int().min(40).max(120), city: required(60),
-  childName: required(60), childCity: required(60),
-  childTimezone: z.string().refine((tz) => { try { Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }),
-  language: z.enum(LANGUAGE_IDS), voice: z.string(), callTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  name: required(80), calledAs: required(40), relation: required(40),
+  age: z.number("Enter an age in years.").int("Enter a whole number of years.").min(40, "Enter an age of 40 or more.").max(120, "Enter an age of 120 or less."),
+  city: required(60), childName: required(60), childCity: required(60),
+  childTimezone: z.string("Choose a time zone.").refine((tz) => { try { Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }, "Choose a time zone from the list."),
+  language: z.enum(LANGUAGE_IDS, "Choose one of the 11 languages."), voice: z.string("Choose a voice."),
+  callTime: z.string("Enter a time.").regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time such as 14:00."),
   conditions: text(400), about: text(1200),
-  contacts: z.array(z.object({ name: required(80), relation: text(80), phone: required(30) })).max(8),
+  contacts: z.array(z.object({ name: required(80), relation: text(80), phone: required(30) }), "Send the contacts as a list.").max(8, "Keep to eight contacts or fewer."),
 });
 const medicineFields = {
-  name: required(80), dosage: text(80), purpose: text(120), slots: z.array(z.enum(["morning", "afternoon", "night"])).min(1).transform((s) => SLOTS.filter((x) => s.includes(x))),
-  food: z.enum(["before_food", "after_food", "any"]), critical: z.boolean(),
+  name: required(80), dosage: text(80), purpose: text(120),
+  slots: z.array(z.enum(["morning", "afternoon", "night"], "Choose morning, afternoon or night."), "Choose at least one time of day.").min(1, "Choose at least one time of day.").transform((s) => SLOTS.filter((x) => s.includes(x))),
+  food: z.enum(["before_food", "after_food", "any"], "Choose before food, after food or any time."), critical: z.boolean("Say whether this medicine is important."),
 };
+
+/** How a field is named to the person who has to fix it. */
+const FIELD: Record<string, string> = {
+  name: "Name", calledAs: "What the family calls them", relation: "Relation", age: "Age", city: "City", childName: "Your name", childCity: "Your city",
+  childTimezone: "Your time zone", language: "Language", voice: "Voice", callTime: "Call time", conditions: "Health conditions", about: "Things to know",
+  contacts: "Emergency contacts", phone: "Phone", dosage: "Dose", purpose: "What it is for", slots: "Time of day", food: "Food", critical: "Important",
+  durationDays: "Number of days", medicines: "Medicines", text: "What was said", resolution: "Answer", target: "Language", sampleId: "Sample",
+};
+/** ["contacts", 0, "phone"] reads "Emergency contacts, row 1, Phone". */
+const fieldName = (path: PropertyKey[]) => path.map((part) => (typeof part === "number" ? `row ${part + 1}` : FIELD[String(part)] ?? String(part))).join(", ");
 const medicineBody = z.object(medicineFields);
 const confirmBody = z.object({ medicines: z.array(z.object({ ...medicineFields, durationDays: z.number().int().min(1).max(3650).nullable() })).min(1).max(30) });
 const turnBody = z.union([
@@ -45,7 +61,10 @@ async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.outpu
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    throw new HttpError(400, `Check ${issue?.path.join(" ") || "the request"}: ${issue?.message ?? "not valid"}.`);
+    // zod's own wording ("Invalid string: must match pattern /^.../") is for developers. Fields above carry plain sentences;
+    // anything without one is a malformed request, not something a person typed.
+    const plain = issue && /^[A-Z].*\.$/.test(issue.message) && !/^(Invalid|Too|Unrecognized|Expected)\b/.test(issue.message);
+    throw new HttpError(400, issue?.path.length ? `${fieldName(issue.path)}: ${plain ? issue.message : "This is not valid."}` : "The request was not in the expected form.");
   }
   return parsed.data;
 }
@@ -62,22 +81,39 @@ function documentType(bytes: Uint8Array): string | null {
 
 export const samplePath = (id: string) => resolve(ROOT, "apps/server/assets/prescriptions", `${id}.png`);
 
-export function createApp({ db, sarvam, now = () => new Date() }: { db: Db; sarvam: SarvamClient; now?: () => Date }) {
+export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = false, log = SILENT }: { db: Db; sarvam: SarvamClient; now?: () => Date; sweepOnBoot?: boolean; log?: Log }) {
   const repo = new Repo(db);
-  const calls = new CallService(repo, sarvam, now);
+  const calls = new CallService(repo, sarvam, now, log);
+  if (sweepOnBoot) void calls.sweep();
   const app = new Hono().basePath("/api");
 
-  // There is no login on this local app, so other websites must not be able to post to it.
+  // One line per request, with an id that is also sent back, so a failure in the browser can be found in the terminal.
   app.use(async (c, next) => {
+    const id = randomUUID().slice(0, 8);
+    const started = performance.now();
+    c.header("x-request-id", id);
+    await next();
+    log.info(`${id} ${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - started)}ms`);
+  });
+
+  // There is no login on this local app, so only this computer's own pages may talk to it.
+  app.use(async (c, next) => {
+    // A page on another site can make the browser send requests here under that site's own name (DNS rebinding).
+    // Origin and Host then agree with each other, so the name itself has to be a local one, for reads as well as writes.
+    const host = c.req.header("host") ?? new URL(c.req.url).host;
+    if (!LOCAL_NAMES.has(URL.parse(`http://${host}`)?.hostname ?? "")) throw new HttpError(403, "Requests from other sites are not allowed.");
     const origin = c.req.header("origin");
-    if (c.req.method !== "GET" && origin && URL.parse(origin)?.host !== c.req.header("host")) throw new HttpError(403, "Requests from other sites are not allowed.");
+    if (c.req.method !== "GET" && origin && URL.parse(origin)?.host !== host) throw new HttpError(403, "Requests from other sites are not allowed.");
     await next();
   });
   app.use(bodyLimit({ maxSize: MAX_UPLOAD, onError: () => { throw new HttpError(413, "That file is too large. The limit is 15 MB."); } }));
 
   app.onError((error, c) => {
-    if (error instanceof HttpError) return c.json({ error: { message: error.message, retryable: false } }, error.status);
-    if (error instanceof SarvamCallError) return c.json({ error: { message: error.message, retryable: error.retryable } }, 502);
+    if (error instanceof HttpError) return c.json({ error: { message: error.message, retryable: error.code === "busy", ...(error.code ? { code: error.code } : {}) } }, error.status);
+    if (error instanceof SarvamCallError) {
+      log.error(describeSarvamFailure(error));
+      return c.json({ error: { message: error.message, retryable: error.retryable } }, 502);
+    }
     console.error(error);
     return c.json({ error: { message: "Something went wrong on the server. Try again.", retryable: true } }, 500);
   });
@@ -110,15 +146,13 @@ export function createApp({ db, sarvam, now = () => new Date() }: { db: Db; sarv
     const date = istDate(now());
     const items = repo.doses(parent.id, date);
     const latestCall = repo.latestCall(parent.id);
-    const today = repo.trends(parent.id, date, 1)[0]!;
-    const current = latestCall?.date === date ? latestCall.extraction : null;
+    const { mood, memory } = repo.dayScores(parent.id, date);
     return c.json({
-      date, parent, checkedInToday: current !== null,
+      date, parent, checkedInToday: latestCall?.date === date,
       medicines: { taken: items.filter((i) => i.status === "taken").length, total: items.length, items },
       meals: repo.meals(parent.id, date),
-      mood: today.mood === null ? null : { score: today.mood, label: current?.moodLabel ?? "" },
-      memory: today.memory === null ? null : { score: today.memory, cues: current?.memoryCues ?? [] },
-      openAlerts: repo.alerts(parent.id).filter((a) => !a.resolution).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]),
+      mood, memory,
+      openAlerts: repo.openAlerts(parent.id),
       latestCall,
     } satisfies Dashboard);
   });
@@ -232,11 +266,12 @@ export function createApp({ db, sarvam, now = () => new Date() }: { db: Db; sarv
     const added: Medicine[] = [], updated: Medicine[] = [];
     repo.atomically(() => {
       for (const { durationDays, ...m } of medicines) {
-        const existing = repo.medicines(parentId, today).find((x) => sameMedicine(x.name, m.name));
+        const existing = findMedicine(repo.medicines(parentId, today), m.name);
         // "30 days" on a repeat prescription is a refill, not an end date. An important or
         // ongoing medicine must never silently drop off the schedule.
         const ongoing = m.critical || existing?.endDate === null;
-        const endDate = durationDays && !ongoing ? addDays(today, durationDays - 1) : null;
+        // No duration on this document (a strip has none) says nothing about a course that already has an end.
+        const endDate = ongoing ? null : durationDays ? addDays(today, durationDays - 1) : existing?.endDate ?? null;
         if (existing) updated.push(repo.updateMedicine({ ...existing, ...m, name: existing.name, source: "vision", endDate }));
         else added.push(repo.addMedicine({ ...m, parentId, source: "vision", startDate: today, endDate }));
       }

@@ -50,7 +50,8 @@ it("runs a live scenario through every model, in the right order", async () => {
   expect(audio!.audioBase64).toBeTruthy();
   log.length = 0;
   const turn = await post<TurnResult>(`/calls/${callId}/turns`, { scenarioLine: 2 });
-  expect(log).toEqual(["bulbul:v4-flash", "saaras:v4", "sarvam-prism", "sarvam-105b-conversations", "bulbul:v4-flash", "mayura:v1", "mayura:v1"]);
+  // Prism is still the first request after hearing. The parent's line is translated alongside it; the reply is spoken and translated together.
+  expect(log).toEqual(["bulbul:v4-flash", "saaras:v4", "sarvam-prism", "mayura:v1", "sarvam-105b-conversations", "bulbul:v4-flash", "mayura:v1"]);
   expect(turn.parentAudio!.audioBase64).toBeTruthy();
   expect(turn.alerts[0]).toMatchObject({ kind: "emergency", severity: "critical", probability: 0.9, excerptEnglish: "English text" });
   expect(turn.telemetry.every((t) => t.ok && !t.simulated)).toBe(true);

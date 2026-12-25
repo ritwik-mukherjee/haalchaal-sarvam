@@ -21,14 +21,16 @@ export interface DoseItem {
 }
 export interface MealItem { meal: string; eaten: boolean; detail: string }
 
-export type AlertKind = "emergency" | "missed_medicine" | "low_mood" | "memory";
+export type AlertKind = "emergency" | "missed_medicine" | "low_mood" | "memory" | "check_in" | "unchecked";
 export type Severity = "critical" | "warning" | "info";
 export interface StoredAlert {
   id: string; parentId: string; callId: string; kind: AlertKind; severity: Severity; title: string; detail: string;
-  /** The Prism probability that crossed the threshold. */
-  probability: number;
+  /** The Prism probability that crossed the threshold. Null when Prism did not answer. */
+  probability: number | null;
   excerpt: string; excerptEnglish: string | null; createdAt: string;
   resolution: "reviewed" | "called" | null; resolvedAt: string | null;
+  /** On the dashboard only: how many open alerts of this kind this one stands for. */
+  count?: number;
 }
 
 export interface Bilingual { original: string; english: string | null }

@@ -12,3 +12,4 @@ coverage/
 test-results/
 # Local planning note, not part of the product
 BRIEF.md
+.vitest/

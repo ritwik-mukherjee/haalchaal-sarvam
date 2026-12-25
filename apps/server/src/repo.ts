@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CallExtraction, Telemetry, Triage } from "@haalchaal/sarvam";
+import type { CallExtraction, Slot, Telemetry, Triage } from "@haalchaal/sarvam";
 import { type Db, transaction } from "./db.ts";
 import { HttpError } from "./http-error.ts";
 import { type AlertDraft, SEVERITY_ORDER } from "./policy.ts";
@@ -77,6 +77,9 @@ export class Repo {
       })))
       .sort((a, b) => order[a.slot] - order[b.slot]);
   }
+  /** Slots of one medicine that some other call has already recorded for that day. */
+  reportedSlots = (medicineId: string, date: string, exceptCallId: string): Slot[] =>
+    this.all("SELECT slot FROM doses WHERE medicine_id=? AND date=? AND (call_id IS NULL OR call_id<>?)", medicineId, date, exceptCallId).map((r) => r.slot as Slot);
   recordDose(d: { parentId: string; medicineId: string; date: string; slot: string; status: "taken" | "missed"; callId: string }) {
     this.run(`INSERT INTO doses (parent_id,medicine_id,date,slot,status,call_id) VALUES (?,?,?,?,?,?)
       ON CONFLICT (medicine_id,date,slot) DO UPDATE SET status=excluded.status, call_id=excluded.call_id`, d.parentId, d.medicineId, d.date, d.slot, d.status, d.callId);
@@ -124,6 +127,10 @@ export class Repo {
       c.endedAt, JSON.stringify(c.extraction), JSON.stringify(c.highlights), c.triage ? JSON.stringify(c.triage) : null, id);
   }
   deleteCall = (id: string) => void this.run("DELETE FROM calls WHERE id=?", id);
+  /** Active calls with nothing said since `before`. */
+  staleCalls = (before: string, parentId: string | null = null): string[] =>
+    this.all(`SELECT c.id FROM calls c WHERE c.status='active' AND (?2 IS NULL OR c.parent_id=?2)
+      AND coalesce((SELECT max(t.created_at) FROM turns t WHERE t.call_id=c.id), c.started_at) < ?1 ORDER BY c.rowid`, before, parentId).map((r) => r.id);
   addTurn(callId: string, t: Omit<Turn, "id">): Turn {
     const { lastInsertRowid } = this.run("INSERT INTO turns (call_id,role,text,english,triage,telemetry,created_at) VALUES (?,?,?,?,?,?,?)",
       callId, t.role, t.text, t.english, t.triage ? JSON.stringify(t.triage) : null, JSON.stringify(t.telemetry), t.createdAt);
@@ -154,6 +161,18 @@ export class Repo {
     });
   }
 
+  /** One day's latest score of each kind, each with the words from the same call. */
+  dayScores(parentId: string, date: string): { mood: { score: number; label: string } | null; memory: { score: number; cues: string[] } | null } {
+    let mood: { score: number; label: string } | null = null;
+    let memory: { score: number; cues: string[] } | null = null;
+    for (const r of this.all("SELECT extraction FROM calls WHERE parent_id=? AND status='completed' AND date=? ORDER BY ended_at, rowid", parentId, date)) {
+      const e = JSON.parse(r.extraction) as CallExtraction;
+      if (e.moodScore !== null) mood = { score: e.moodScore, label: e.moodLabel };
+      if (e.memoryScore !== null) memory = { score: e.memoryScore, cues: e.memoryCues };
+    }
+    return { mood, memory };
+  }
+
   // Alerts
 
   private toAlert = (r: Row): StoredAlert => ({
@@ -163,8 +182,22 @@ export class Repo {
   alerts = (parentId: string): StoredAlert[] => this.all("SELECT * FROM alerts WHERE parent_id=? ORDER BY created_at DESC, rowid DESC", parentId).map(this.toAlert);
   callAlerts = (callId: string): StoredAlert[] =>
     this.all("SELECT * FROM alerts WHERE call_id=?", callId).map(this.toAlert).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
-  /** One alert per kind per call. It is replaced only by a stronger signal, so the excerpt stays with the worst moment. */
-  raiseAlert(call: CallRow, draft: AlertDraft, excerpt: { text: string; english: string | null }, at: string) {
+  /** Open alerts, one per kind: the strongest stands for the rest, so three rehearsals do not show three copies. */
+  openAlerts(parentId: string): StoredAlert[] {
+    const strongest = new Map<string, StoredAlert>();
+    for (const alert of this.alerts(parentId).filter((a) => !a.resolution)) { // newest first
+      const kept = strongest.get(alert.kind);
+      const stronger = kept && (SEVERITY_ORDER[alert.severity] - SEVERITY_ORDER[kept.severity] || (kept.probability ?? 0) - (alert.probability ?? 0)) < 0;
+      strongest.set(alert.kind, { ...(kept && !stronger ? kept : alert), count: (kept?.count ?? 0) + 1 });
+    }
+    return [...strongest.values()].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  }
+  /**
+   * One alert per kind per call. It is replaced only by a stronger signal, so the excerpt stays with the worst moment.
+   * `reopen`: whether a stronger signal may reopen an alert the family already dealt with. True for something newly
+   * said; at the end-of-call review, only when the severity rises, because no new words were spoken.
+   */
+  raiseAlert(call: CallRow, draft: AlertDraft, excerpt: { text: string; english: string | null }, at: string, reopen: "always" | "if-more-severe" = "always") {
     const existing = this.one("SELECT * FROM alerts WHERE call_id=? AND kind=?", call.id, draft.kind);
     if (!existing) {
       this.run("INSERT INTO alerts (id,parent_id,call_id,kind,severity,title,detail,probability,excerpt,excerpt_english,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -172,18 +205,23 @@ export class Repo {
       return;
     }
     const rank = SEVERITY_ORDER[draft.severity] - SEVERITY_ORDER[existing.severity as StoredAlert["severity"]];
-    if (rank > 0 || (rank === 0 && draft.probability <= existing.probability)) return;
-    // A stronger signal reopens an alert that was already dealt with.
-    this.run("UPDATE alerts SET severity=?,title=?,detail=?,probability=?,excerpt=?,excerpt_english=?,created_at=?,resolution=NULL,resolved_at=NULL WHERE id=?",
-      draft.severity, draft.title, draft.detail, draft.probability, excerpt.text, excerpt.english, at, existing.id);
+    if (rank > 0 || (rank === 0 && (draft.probability ?? 0) <= (existing.probability ?? 0))) return;
+    if (reopen === "always" || rank < 0) {
+      // A stronger signal reopens an alert that was already dealt with.
+      this.run("UPDATE alerts SET severity=?,title=?,detail=?,probability=?,excerpt=?,excerpt_english=?,created_at=?,resolution=NULL,resolved_at=NULL WHERE id=?",
+        draft.severity, draft.title, draft.detail, draft.probability, excerpt.text, excerpt.english, at, existing.id);
+    } else {
+      this.run("UPDATE alerts SET probability=?,excerpt=?,excerpt_english=? WHERE id=?", draft.probability, excerpt.text, excerpt.english, existing.id);
+    }
   }
   setExcerptEnglish = (callId: string, excerpt: string, english: string) =>
     void this.run("UPDATE alerts SET excerpt_english=? WHERE call_id=? AND excerpt=?", english, callId, excerpt);
+  /** Resolves this alert and every other open alert of its kind for the same parent. Never overwrites an earlier answer. */
   resolveAlert(id: string, resolution: "reviewed" | "called", at: string): StoredAlert {
-    this.run("UPDATE alerts SET resolution=?,resolved_at=? WHERE id=?", resolution, at, id);
-    const row = this.one("SELECT * FROM alerts WHERE id=?", id);
-    if (!row) throw new HttpError(404, "That alert does not exist.");
-    return this.toAlert(row);
+    const clicked = this.one("SELECT parent_id,kind FROM alerts WHERE id=?", id);
+    if (!clicked) throw new HttpError(404, "That alert does not exist.");
+    this.run("UPDATE alerts SET resolution=?,resolved_at=? WHERE parent_id=? AND kind=? AND resolution IS NULL", resolution, at, clicked.parent_id, clicked.kind);
+    return this.toAlert(this.one("SELECT * FROM alerts WHERE id=?", id)!);
   }
 
   // Memories
@@ -196,6 +234,10 @@ export class Repo {
     const r = this.one("SELECT * FROM memories WHERE id=?", id);
     if (!r) throw new HttpError(404, "That memory does not exist.");
     return { ...this.toMemory(r), parentId: r.parent_id };
+  }
+  memoryOfCall(callId: string): Memory | null {
+    const r = this.one("SELECT * FROM memories WHERE call_id=? ORDER BY rowid LIMIT 1", callId);
+    return r ? this.toMemory(r) : null;
   }
   addMemory(parentId: string, m: Omit<Memory, "id">): Memory {
     const id = randomUUID();

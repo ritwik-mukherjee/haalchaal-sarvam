@@ -20,6 +20,8 @@ interface SeedDay {
   skipped?: MealReport["meal"][];
   summary: string;
   highlight?: { original: string; english: string };
+  /** What Prism made of the day, where it was not calm. The sample alerts must follow from this by policy.ts. */
+  triage?: Partial<Triage>;
 }
 
 const calm: Triage = {
@@ -49,7 +51,7 @@ const SUNITA_DAYS: SeedDay[] = [
   { mood: 3.6, moodLabel: "A little tired", memory: 4.4, missed: ["sunita-shelcal"], meals: [["breakfast", "Toast and tea"], ["lunch", "Curd rice"]], summary: "She slept badly because of a wedding band next door, and forgot her calcium tablet after lunch." },
   { mood: 4.1, moodLabel: "Cheerful", memory: 4.5, meals: [["breakfast", "Idli"], ["lunch", "Varan bhaat"]], summary: "Laughed a lot about the neighbour's parrot, which has learnt to copy the pressure cooker." },
   { mood: 4.3, moodLabel: "Nostalgic", memory: 4.8, meals: [["breakfast", "Poha"], ["lunch", "Puran poli"]], summary: "She made puran poli and told the whole story of how her mother taught her, step by step." },
-  { mood: 3.2, moodLabel: "Missing family", memory: 4.3, meals: [["breakfast", "Tea and biscuits"]], skipped: ["lunch"], summary: "A quieter day. She said the house feels big, and skipped lunch because cooking for one felt pointless.", highlight: { original: "एक आदमी के लिए क्या खाना बनाना, बेटा।", english: "What is the point of cooking for one person, dear." } },
+  { mood: 3.2, moodLabel: "Missing family", memory: 4.3, meals: [["breakfast", "Tea and biscuits"]], skipped: ["lunch"], summary: "A quieter day. She said the house feels big, and skipped lunch because cooking for one felt pointless.", triage: { emotionalDistress: { low: 0.29, medium: 0.63, high: 0.08 }, childAlertUrgency: { none: 0.14, daily_digest: 0.5, notify_soon: 0.33, call_immediately: 0.03 } }, highlight: { original: "एक आदमी के लिए क्या खाना बनाना, बेटा।", english: "What is the point of cooking for one person, dear." } },
   { mood: 3.5, moodLabel: "Steadier", memory: 4.2, meals: [["breakfast", "Poha"], ["lunch", "Khichdi"]], summary: "Better than yesterday. Kulkarni Kaku came over and they had lunch together." },
   { mood: 3.9, moodLabel: "Settled", memory: 4.4, meals: [["breakfast", "Dosa"], ["lunch", "Dal and roti"]], summary: "Her knee hurt on the stairs but eased with a warm compress. She is looking forward to Sunday's bhajan group." },
   { mood: 2.9, moodLabel: "Worried", memory: 3.6, cues: ["Unsure whether she had taken the morning tablets"], missed: ["sunita-telmisartan"], meals: [["breakfast", "Tea"], ["lunch", "Dal and rice"]], summary: "She missed her blood pressure tablet and was not sure whether she had taken it. She felt fine otherwise.", highlight: { original: "BP की गोली ली थी कि नहीं, अब याद नहीं आ रहा।", english: "I can't remember now whether I took the BP tablet or not." } },
@@ -65,7 +67,7 @@ const RAGHAVAN_DAYS: SeedDay[] = [
   { mood: 3.7, moodLabel: "Settled", memory: 3.8, meals: [["breakfast", "Dosa"], ["lunch", "Rasam rice"]], summary: "A good morning walk on the beach road with his friend Mani." },
   { mood: 3.5, moodLabel: "Quiet", memory: 3.6, meals: [["breakfast", "Pongal"], ["lunch", "Curd rice"]], summary: "A quiet day at home. He listened to old Carnatic recordings." },
   { mood: 3.8, moodLabel: "Cheerful", memory: 3.8, meals: [["breakfast", "Idli"], ["lunch", "Vatha kuzhambu"]], summary: "The Margazhi concerts have started and he has marked six in his diary." },
-  { mood: 3.4, moodLabel: "Quiet", memory: 3.4, cues: ["Asked twice what day it was"], meals: [["breakfast", "Upma"], ["lunch", "Sambar rice"]], summary: "He asked what day it was twice, then laughed it off." },
+  { mood: 3.4, moodLabel: "Quiet", memory: 3.4, cues: ["Asked twice what day it was"], triage: { memoryConfusion: { none: 0.32, mild: 0.61, significant: 0.07 }, childAlertUrgency: { none: 0.4, daily_digest: 0.47, notify_soon: 0.12, call_immediately: 0.01 } }, meals: [["breakfast", "Upma"], ["lunch", "Sambar rice"]], summary: "He asked what day it was twice, then laughed it off." },
   { mood: 3.6, moodLabel: "Settled", memory: 3.6, meals: [["breakfast", "Dosa"], ["lunch", "Lemon rice"]], summary: "Went to a morning concert and hummed the raga for most of the call." },
   { mood: 3.3, moodLabel: "Low", memory: 3.4, meals: [["breakfast", "Coffee only"], ["lunch", "Curd rice"]], summary: "He misses his grandson and did not feel like breakfast." },
   { mood: 3.5, moodLabel: "Settled", memory: 3.5, missed: ["raghavan-donepezil"], meals: [["breakfast", "Idli"], ["lunch", "Rasam rice"]], summary: "A steady day, though the night tablet was forgotten." },
@@ -152,7 +154,7 @@ function insertHistory(
     };
     const triage: Triage = missedCritical
       ? { ...calm, medicalEmergency: 0.07, missedCriticalMedicine: 0.94, memoryConfusion: { none: 0.41, mild: 0.52, significant: 0.07 }, childAlertUrgency: { none: 0.03, daily_digest: 0.2, notify_soon: 0.72, call_immediately: 0.05 } }
-      : calm;
+      : day.triage ? { ...calm, ...day.triage } : calm;
     addCall.run(callId, parent.id, date, parent.language, new Date(start).toISOString(), new Date(end).toISOString(),
       JSON.stringify(extraction), JSON.stringify(day.highlight ? [day.highlight] : []), JSON.stringify(triage));
     for (const m of due) addDose.run(parent.id, m.id, date, m.slot, day.missed?.includes(m.id) ? "missed" : "taken", callId);
@@ -167,10 +169,9 @@ function insertHistory(
   return callIds;
 }
 
-/** Fills an empty database with two made-up parents and 14 days each. Returns false if it already has data. */
-export function seedIfEmpty(db: Db, now: Date = new Date()): boolean {
-  if (db.prepare("SELECT 1 FROM parents LIMIT 1").get()) return false;
-  transaction(db, () => {
+/** Inserts the sample family. The caller owns the transaction. */
+function seed(db: Db, now: Date): void {
+  {
     const addParent = db.prepare(`INSERT INTO parents (id,name,called_as,relation,age,city,child_name,child_city,child_timezone,language,voice,call_time,conditions,about)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     addParent.run("sunita", "Sunita Sharma", "Amma", "Mother", 74, "Pune", "Rohan", "London", "Europe/London", "hinglish",
@@ -197,18 +198,26 @@ export function seedIfEmpty(db: Db, now: Date = new Date()): boolean {
     addAlert.run("seed-alert-1", "sunita", "missed_medicine", "warning", "Blood pressure tablet missed",
       "Amma was unsure whether she had taken Telmisartan.", 0.94,
       "BP की गोली ली थी कि नहीं, अब याद नहीं आ रहा।", "I can't remember now whether I took the BP tablet or not.", "called", "called", sunitaCalls[8]!);
-    addAlert.run("seed-alert-2", "sunita", "low_mood", "warning", "Amma sounded lonely",
-      "She skipped lunch and said the house feels big.", 0.61,
+    addAlert.run("seed-alert-2", "sunita", "low_mood", "info", "Amma sounded lonely",
+      "She skipped lunch and said the house feels big.", 0.71,
       "एक आदमी के लिए क्या खाना बनाना, बेटा।", "What is the point of cooking for one person, dear.", "reviewed", "reviewed", sunitaCalls[5]!);
     addAlert.run("seed-alert-3", "raghavan", "memory", "info", "Small recall slip",
       "Appa asked twice what day it was.", 0.68,
       "இன்னைக்கு என்ன கிழமை?", "What day is it today?", null, null, raghavanCalls[4]!);
-  });
+  }
+}
+
+/** Fills an empty database with two made-up parents and 14 days each. Returns false if it already has data. */
+export function seedIfEmpty(db: Db, now: Date = new Date()): boolean {
+  if (db.prepare("SELECT 1 FROM parents LIMIT 1").get()) return false;
+  transaction(db, () => seed(db, now));
   return true;
 }
 
-/** Deletes everything and restores the sample family. */
+/** Deletes everything and restores the sample family, or changes nothing if that fails. */
 export function resetDatabase(db: Db, now: Date = new Date()): void {
-  db.exec("DELETE FROM parents"); // cascades to every other table
-  seedIfEmpty(db, now);
+  transaction(db, () => {
+    db.exec("DELETE FROM parents"); // cascades to every other table
+    seed(db, now);
+  });
 }

@@ -15,7 +15,7 @@ if (seedIfEmpty(db)) console.log("Created the database with a sample family.");
 const sarvam = createSarvamClient(config);
 
 const app = new Hono();
-const api = createApp({ db, sarvam });
+const api = createApp({ db, sarvam, sweepOnBoot: true, log: console });
 // Everything under /api belongs to the API, so unknown paths get its JSON 404 and not the web page.
 app.all("/api/*", (c) => api.fetch(c.req.raw));
 const dist = resolve(ROOT, "apps/web/dist");

@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -95,7 +96,7 @@ CREATE TABLE IF NOT EXISTS alerts (
   severity TEXT NOT NULL CHECK (severity IN ('critical','warning','info')),
   title TEXT NOT NULL,
   detail TEXT NOT NULL,
-  probability REAL NOT NULL,
+  probability REAL,                 -- null when Prism did not answer
   excerpt TEXT NOT NULL,
   excerpt_english TEXT,
   created_at TEXT NOT NULL,
@@ -126,12 +127,30 @@ CREATE TABLE IF NOT EXISTS prescriptions (
 );
 `;
 
-export function openDatabase(path: string): Db {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
+/** Changes whenever SCHEMA changes, so nobody has to remember to bump it. */
+export const SCHEMA_VERSION = parseInt(createHash("sha1").update(SCHEMA).digest("hex").slice(0, 7), 16) || 1;
+
+export function openDatabase(path: string, warn: (message: string) => void = console.warn): Db {
+  const onDisk = path !== ":memory:";
+  if (onDisk) mkdirSync(dirname(path), { recursive: true });
+  let db = new DatabaseSync(path);
+  const { user_version: found } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  const hasTables = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='parents'").get() !== undefined;
+  if (onDisk && hasTables && found !== SCHEMA_VERSION) {
+    // A file from another version of the schema. CREATE TABLE IF NOT EXISTS would leave its old tables in place.
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    db.close();
+    const backup = `${path}.old-${found}.bak`;
+    renameSync(path, backup);
+    for (const suffix of ["-wal", "-shm"]) rmSync(path + suffix, { force: true });
+    warn(`The database was made by a different version of HaalChaal. It was moved to ${backup} and a fresh one was created.`);
+    db = new DatabaseSync(path);
+  }
   db.exec("PRAGMA foreign_keys = ON");
-  if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
+  if (onDisk) db.exec("PRAGMA journal_mode = WAL");
+  db.exec("PRAGMA busy_timeout = 2000");
   db.exec(SCHEMA);
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   return db;
 }
 
@@ -143,7 +162,8 @@ export function transaction<T>(db: Db, work: () => T): T {
     db.exec("COMMIT");
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    // If SQLite already ended the transaction, the rollback itself throws. Keep the first error.
+    try { db.exec("ROLLBACK"); } catch { /* nothing to roll back */ }
     throw error;
   }
 }
