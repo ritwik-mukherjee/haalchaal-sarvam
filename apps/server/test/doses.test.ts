@@ -8,7 +8,7 @@ import { seedIfEmpty } from "../src/seed.ts";
 import type { CallEnd, CallStart, Medicine, PrescriptionResult, Trends } from "../src/types.ts";
 
 const ist = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
-const med = (slots: Medicine["slots"]): Medicine => ({ id: "m", parentId: "p", name: "Metformin", dosage: "", purpose: "", slots, food: "any", critical: true, source: "manual", startDate: "2026-12-01", endDate: null });
+const med = (slots: Medicine["slots"]): Medicine => ({ id: "m", parentId: "p", name: "Metformin", dosage: "", purpose: "", slots, food: "any", aliases: [], critical: true, source: "manual", startDate: "2026-12-01", endDate: null });
 
 function world(seededAt: Date, sarvam: SarvamClient = new DemoSarvamClient()) {
   const db = openDatabase(":memory:");

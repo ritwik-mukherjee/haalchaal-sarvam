@@ -26,9 +26,24 @@ const mean = (values: number[]) => (values.length ? Math.round((values.reduce((a
 const moodName = (score: number | null) =>
   score === null ? "Not enough to tell" : score >= 4 ? "Cheerful" : score >= 3.3 ? "Settled" : score >= 2.6 ? "A little low" : "Low";
 
+/** Days of the week as spoken in the one scenario that names them. ICU's own Tamil names are short forms, so they are listed here. */
+const WEEKDAY = {
+  english: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  tamil: ["ஞாயிற்றுக்கிழமை", "திங்கட்கிழமை", "செவ்வாய்க்கிழமை", "புதன்கிழமை", "வியாழக்கிழமை", "வெள்ளிக்கிழமை", "சனிக்கிழமை"],
+};
+const indiaWeekday = (at: Date) => new Date(at.getTime() + 5.5 * 3_600_000).getUTCDay();
+/** English for a scripted line, including one whose {weekday} was filled in when it was spoken. */
+function scriptedEnglish(text: string): string | undefined {
+  const day = WEEKDAY.tamil.findIndex((name) => text.includes(name));
+  if (day < 0) return english.get(text);
+  return english.get(text.replace(WEEKDAY.tamil[day]!, "{weekday}"))?.replace("{weekday}", WEEKDAY.english[day]!);
+}
+
 /** Runs without a key and without any network calls. Every result is marked as simulated. */
 export class DemoSarvamClient implements SarvamClient {
   readonly mode = "demo" as const;
+
+  constructor(private readonly now: () => Date = () => new Date()) {}
 
   private result<T>(model: ModelId, product: string, endpoint: string, data: T): Promise<Timed<T>> {
     // Latency is 0 because no model ran. The UI shows "simulated" instead of a number.
@@ -50,7 +65,7 @@ export class DemoSarvamClient implements SarvamClient {
 
   converse(input: ConverseInput) {
     const last = input.turns.findLast((t) => t.role === "parent")?.text ?? "";
-    const reply = scripted.get(last)?.reply.text ?? renderReply(input.language, nextIntent(input.turns, (i) => renderReply(input.language, i, input.names), input.context), input.names);
+    const reply = scripted.get(last)?.reply.text.replace("{weekday}", WEEKDAY.tamil[indiaWeekday(this.now())]!) ?? renderReply(input.language, nextIntent(input.turns, (i) => renderReply(input.language, i, input.names), input.context), input.names);
     return this.result(MODELS.conversation, "Sarvam 105B Conversations", "/v2/chat/completions", reply);
   }
 
@@ -108,7 +123,7 @@ export class DemoSarvamClient implements SarvamClient {
   }
 
   translate(input: TranslateInput) {
-    const text = input.target === "en-IN" ? english.get(input.text) ?? replyToEnglish(input.text) : null;
+    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) : null;
     const wide = !MAYURA_CODES.has(input.target);
     return this.result(wide ? MODELS.translateWide : MODELS.translate, wide ? "Sarvam Translate" : "Mayura", "/translate", { text, target: input.target });
   }

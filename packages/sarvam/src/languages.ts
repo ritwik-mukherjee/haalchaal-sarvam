@@ -4,7 +4,12 @@ export type LanguageId =
   | "hindi" | "hinglish" | "marathi" | "tamil" | "telugu" | "bengali"
   | "kannada" | "gujarati" | "malayalam" | "odia" | "punjabi";
 
-type Speaker = SarvamAI.TextToSpeechSpeaker;
+/** Voices Sarvam added on 23 Dec 2026. Remove this union once sarvamai 1.1.26, which lists them, is stable. */
+type NewSpeaker =
+  | "anagha_ml_companion" | "midhun_ml_companion" | "nimisha_ml_companion"
+  | "rashmita_or_companion" | "niranjan_or_companion" | "soumya_or_stories"
+  | "sravani_te_companion" | "charan_te_companion" | "meenakshi_ta_narration";
+export type Speaker = SarvamAI.TextToSpeechSpeaker | NewSpeaker;
 
 export interface Voice {
   id: Speaker;
@@ -23,12 +28,13 @@ export interface Language {
   voices: [Voice, ...Voice[]];
 }
 
-const FEMALE = new Set(["Shalini", "Ishita", "Roopa", "Suman", "Rupali", "Kavitha", "Pooja", "Chaitra"]);
-const MALE = new Set(["Shubh", "Kabir", "Nilesh", "Gokul", "Vijay", "Arnab", "Chetan", "Bhavik", "Anand"]);
+const FEMALE = new Set(["Shalini", "Ishita", "Roopa", "Suman", "Rupali", "Kavitha", "Pooja", "Chaitra", "Anagha", "Nimisha", "Rashmita", "Soumya", "Sravani", "Meenakshi"]);
+const MALE = new Set(["Shubh", "Kabir", "Nilesh", "Gokul", "Vijay", "Arnab", "Chetan", "Bhavik", "Anand", "Midhun", "Niranjan", "Charan"]);
 const v = (id: Speaker, name: string, style: string): Voice => ({ id, name, style, ...(FEMALE.has(name) ? { gender: "female" as const } : MALE.has(name) ? { gender: "male" as const } : {}) });
 
 // Persona IDs are typed against the SDK's TextToSpeechSpeaker enum, so a voice
-// that Sarvam renames fails the typecheck when the SDK is upgraded.
+// that Sarvam renames fails the typecheck when the SDK is upgraded. Until then,
+// speak() falls back to the language's other voices.
 export const LANGUAGES: Record<LanguageId, Language> = {
   hinglish: {
     id: "hinglish", label: "Hinglish", native: "हिंदी + English", code: "hi-IN",
@@ -56,11 +62,20 @@ export const LANGUAGES: Record<LanguageId, Language> = {
   },
   tamil: {
     id: "tamil", label: "Tamil", native: "தமிழ்", code: "ta-IN",
-    voices: [v("gokul_ta_narration", "Gokul", "Narration"), v("vijay_ta_narration", "Vijay", "Narration")],
+    voices: [
+      v("gokul_ta_narration", "Gokul", "Narration"),
+      v("vijay_ta_narration", "Vijay", "Narration"),
+      v("meenakshi_ta_narration", "Meenakshi", "Narration"),
+    ],
   },
   telugu: {
     id: "telugu", label: "Telugu", native: "తెలుగు", code: "te-IN",
-    voices: [v("kavitha_te_conversation", "Kavitha", "Conversational"), v("pooja_te_conversation", "Pooja", "Conversational")],
+    voices: [
+      v("sravani_te_companion", "Sravani", "Companion"),
+      v("charan_te_companion", "Charan", "Companion"),
+      v("kavitha_te_conversation", "Kavitha", "Conversational"),
+      v("pooja_te_conversation", "Pooja", "Conversational"),
+    ],
   },
   bengali: {
     id: "bengali", label: "Bengali", native: "বাংলা", code: "bn-IN",
@@ -78,15 +93,22 @@ export const LANGUAGES: Record<LanguageId, Language> = {
     id: "punjabi", label: "Punjabi", native: "ਪੰਜਾਬੀ", code: "pa-IN",
     voices: [v("anand_pa_conversation", "Anand", "Conversational"), v("harpreet_pa_narration", "Harpreet", "Narration")],
   },
-  // Bulbul v4 Flash has no dedicated Malayalam or Odia personas. Any persona
-  // speaks them when language_code is set, so the Hindi companion voices are used.
   malayalam: {
     id: "malayalam", label: "Malayalam", native: "മലയാളം", code: "ml-IN",
-    voices: [v("roopa_hi_companion", "Roopa", "Companion"), v("kabir_hi_conversational", "Kabir", "Conversational")],
+    voices: [
+      v("anagha_ml_companion", "Anagha", "Companion"),
+      v("midhun_ml_companion", "Midhun", "Companion"),
+      v("nimisha_ml_companion", "Nimisha", "Companion"),
+    ],
   },
+  // Odia voice IDs are tagged "or", but the language code stays od-IN.
   odia: {
     id: "odia", label: "Odia", native: "ଓଡ଼ିଆ", code: "od-IN",
-    voices: [v("roopa_hi_companion", "Roopa", "Companion"), v("kabir_hi_conversational", "Kabir", "Conversational")],
+    voices: [
+      v("rashmita_or_companion", "Rashmita", "Companion"),
+      v("niranjan_or_companion", "Niranjan", "Companion"),
+      v("soumya_or_stories", "Soumya", "Storyteller"),
+    ],
   },
 };
 

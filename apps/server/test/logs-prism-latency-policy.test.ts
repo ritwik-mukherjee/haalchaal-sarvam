@@ -95,7 +95,7 @@ describe("when Prism does not answer", () => {
 
 describe("one round trip fewer", () => {
   it("a turn takes three steps in a row, not four, and the telemetry order does not change", async () => {
-    const STEP = 60;
+    const STEP = 120; // long enough that a busy machine cannot blur three steps into four
     const demo = new DemoSarvamClient();
     for (const name of ["triage", "converse", "speak", "translate"] as const) {
       const real = (demo[name] as (input: never) => Promise<unknown>).bind(demo);
@@ -107,7 +107,7 @@ describe("one round trip fewer", () => {
     const turn = await w.api<TurnResult>("POST", `/calls/${callId}/turns`, { text: "नमस्ते बेटा" });
     const total = performance.now() - began;
     expect(total).toBeGreaterThanOrEqual(3 * STEP - 5);
-    expect(total).toBeLessThan(4 * STEP - 5); // was 4 steps: about 245 ms
+    expect(total).toBeLessThan(4 * STEP - 5); // was 4 steps
     expect(turn.body.telemetry.map((t) => t.model)).toEqual(["sarvam-prism", "sarvam-105b-conversations", "bulbul:v4-flash", "mayura:v1", "mayura:v1"]);
     expect(turn.body.parent.english).toBeNull(); // unscripted text: Demo Mode has no translation, as before
   });
@@ -135,9 +135,12 @@ describe("the policy", () => {
   it("every sample alert follows from the triage stored on its call", () => {
     const { db } = world();
     const rows = db.prepare("SELECT a.id, a.kind, a.severity, a.probability, c.triage FROM alerts a JOIN calls c ON c.id = a.call_id ORDER BY a.id").all() as { id: string; kind: string; severity: string; probability: number; triage: string }[];
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(5);
     for (const row of rows) {
       expect(alertsFor(JSON.parse(row.triage) as Triage, "Amma"), row.id).toContainEqual(expect.objectContaining({ kind: row.kind, severity: row.severity, probability: row.probability }));
     }
+    // And the other way round: a missed important dose always has its alert, on the call that reported it.
+    const missed = db.prepare("SELECT d.medicine_id m, (SELECT count(*) FROM alerts a WHERE a.call_id=d.call_id AND a.kind='missed_medicine') n FROM doses d JOIN medicines m ON m.id=d.medicine_id WHERE d.status='missed' AND m.critical=1 ORDER BY 1").all();
+    expect(missed.map((r) => ({ ...r }))).toEqual([{ m: "raghavan-apixaban", n: 1 }, { m: "sunita-telmisartan", n: 1 }]);
   });
 });

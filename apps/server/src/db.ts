@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS medicines (
   name TEXT NOT NULL,
   dosage TEXT NOT NULL DEFAULT '',
   purpose TEXT NOT NULL DEFAULT '',
+  aliases TEXT NOT NULL DEFAULT '[]', -- JSON array of brands and spoken names
   slots TEXT NOT NULL,              -- JSON array of morning | afternoon | night
   food TEXT NOT NULL DEFAULT 'any',
   critical INTEGER NOT NULL DEFAULT 0,

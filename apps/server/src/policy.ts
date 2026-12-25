@@ -43,7 +43,7 @@ export function alertsFor(t: Triage, calledAs: string, ctx: AlertContext = {}): 
   // Prism can say "call now" for a reason that is not a symptom: hopelessness, or a danger such as a scam.
   const crisis = medical < THRESHOLDS.emergency && callNow >= THRESHOLDS.emergency && high >= THRESHOLDS.highDistress;
 
-  if (medical >= THRESHOLDS.emergency) add("emergency", "critical", Math.max(medical, callNow), `Call ${calledAs} now`, `${calledAs} described symptoms that may need medical help. If you can't get through, ring an emergency contact.`);
+  if (medical >= THRESHOLDS.emergency) add("emergency", "critical", Math.max(medical, callNow), `Call ${calledAs} now`, `${calledAs} described symptoms that may need medical help. If you can't get through, ring an emergency contact and ask them to go over. From inside India, 108 is an ambulance and 112 is any emergency.`);
   else if (crisis) add("low_mood", "critical", Math.max(callNow, high), `Call ${calledAs} now`, `${calledAs} sounded hopeless or frightened. Call and stay on the line. If you can't get through, ring an emergency contact.`);
   else if (callNow >= THRESHOLDS.emergency) add("emergency", "critical", callNow, `Call ${calledAs} now`, "Something on this call needs you straight away, and it may not be a medical problem. Read the line below, then call.");
   else if (Math.max(medical, callNow) >= THRESHOLDS.emergencyUncertain) add("emergency", "warning", Math.max(medical, callNow), `Check on ${calledAs} today`, medical >= callNow ? "A symptom came up that may or may not be serious." : "Something on this call may need you today.");
@@ -100,26 +100,26 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
   if (medical >= THRESHOLDS.emergency) {
     if (had("emergency", "critical")) {
       return "SAFETY, continuing. You have already asked them to stay seated and told them "
-        + `${child} is being alerted, so do not say those things again. First acknowledge what they just told you. Then ask one plain question: is it easing, the same, or getting worse? If someone has come to them, say that is good and ask them to stay together. If it is getting worse, or there is chest pain, trouble breathing or fainting, tell them to ring 112 now. Do not go back to everyday topics until they say they feel better.`;
+        + `you are flagging this for ${child}, so do not say those things again. First acknowledge what they just told you. Then ask one plain question: is it easing, the same, or getting worse? If someone has come to them, say that is good and ask them to stay together. If it is getting worse, or there is chest pain, trouble breathing, fainting, or weakness on one side, tell them to ring 108 for an ambulance, or 112, now. Do not go back to everyday topics until they say they feel better.`;
     }
     return "SAFETY. They may need medical help right now. In this reply, in up to three short sentences: calmly ask them to sit or lie down where they are and not to get up; "
-      + `say you are alerting ${child} this minute; ask whether anyone is with them${ctx.nearby ? `, or whether they can call out to ${ctx.nearby}` : ""}. If they have mentioned chest pain, trouble breathing or fainting, tell them to ring 112. Nothing about food, medicines or memories.`;
+      + `say you are flagging this for ${child} right now; ask them to call out to ${ctx.nearby ? `${ctx.nearby} or anyone else` : "anyone"} nearby. If they have mentioned chest pain, trouble breathing, fainting, weakness on one side, a drooping face or slurred speech, tell them to ring 108 for an ambulance, or 112. Never say that ${child} has been told or is on the way. Nothing about food, medicines or memories.`;
   }
   if (callNow >= THRESHOLDS.emergency) {
     if (high >= THRESHOLDS.highDistress) {
-      if (had("low_mood", "critical")) return `SAFETY, continuing. Stay with how they feel. In one short sentence say back what you just heard, then ask one gentle, open question. Do not repeat that ${child} will call, and do not move to medicines or food.`;
+      if (had("low_mood", "critical")) return `SAFETY, continuing. Stay with how they feel. In one short sentence say back what you just heard, then ask one gentle, open question. Do not repeat that you are flagging this for ${child}, and do not move to medicines or food.`;
       return "SAFETY. They sound hopeless or very frightened. Do not argue, advise or cheer them up, and say nothing about medicines or food. In up to three short sentences: say you are glad they told you and that you are staying with them; "
-        + `say ${child} is being asked to call them now; ask whether someone can come and sit with them. If they speak of ending their life, also say that Tele MANAS on 14416 is free and answers day and night.`;
+        + `say you are flagging this for ${child} right now, so that ${child} can call; ask whether someone can come and sit with them. If they speak of ending their life, also say that Tele MANAS on 14416 is free and answers day and night.`;
     }
     return "SAFETY. Something may be putting them at risk right now, though it is not clearly a symptom. Stay on what they just said. If anyone is asking them for money, an OTP, a PIN, or to stay on a video call, tell them to share nothing and to put that phone down. "
-      + `Say ${child} is being asked to call them now. Ask one plain question to understand what is happening.`;
+      + `Say you are flagging this for ${child} right now. Ask one plain question to understand what is happening.`;
   }
   if (medical >= THRESHOLDS.emergencyUncertain) {
     return "CHECK. They mentioned something that may be a symptom, or may be about the past or about someone else. Do not reassure them and do not change the subject. Ask one plain question to find out whether they themselves feel it right now.";
   }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) {
     if (had("missed_medicine")) return null; // said once; the standing rules still forbid dosing advice
-    return `CARE. An important medicine${which} seems to have been missed, or they are not sure about it. In up to three short sentences: say kindly that it happens; tell them not to take two together and not to take it late without asking the doctor; then ask how they feel right now. Do not bring it up again on this call unless they do.`;
+    return `CARE. An important medicine${which} seems to have been missed, or they are not sure about it. In up to three short sentences: say kindly that it happens; tell them not to take an extra or double dose to make up for the missed one, and to ask the doctor whether to take it late; then ask how they feel right now. Do not bring it up again on this call unless they do.`;
   }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedUncertain && !had("missed_medicine")) {
     return `CHECK. It is not clear whether they have taken their important medicine${which} today. Ask once, plainly and kindly, whether they have had it. If they are not sure, say that is all right and do not press.`;

@@ -43,23 +43,25 @@ describe("which medicine, and for how long", () => {
 
   it("a fixed course read again without a duration keeps its last day", async () => {
     const w = world();
-    const end = () => (w.db.prepare("SELECT end_date FROM medicines WHERE name='Moxifloxacin eye drops'").get() as { end_date: string | null }).end_date;
+    const end = () => (w.db.prepare("SELECT end_date FROM medicines WHERE name='Carboxymethylcellulose eye drops'").get() as { end_date: string | null }).end_date;
     const first = (await w.api<PrescriptionResult>("POST", "/parents/sunita/prescriptions/scan", { sampleId: "eye-drops" })).body;
     await w.api("POST", `/prescriptions/${first.id}/confirm`, { medicines: first.scan.medicines.map((m) => ({ ...m, critical: false })) });
-    expect(end()).toBe("2027-01-01");
+    expect(end()).toBe("2027-01-06"); // 30 days from 8 December, the date on the paper
     const second = (await w.api<PrescriptionResult>("POST", "/parents/sunita/prescriptions/scan", { sampleId: "eye-drops" })).body;
-    const strip = second.scan.medicines.filter((m) => m.name.startsWith("Moxifloxacin")).map((m) => ({ ...m, durationDays: null, critical: false }));
+    const strip = second.scan.medicines.filter((m) => m.name.startsWith("Carboxymethylcellulose")).map((m) => ({ ...m, durationDays: null, critical: false }));
     await w.api("POST", `/prescriptions/${second.id}/confirm`, { medicines: strip });
-    expect(end()).toBe("2027-01-01");
+    expect(end()).toBe("2027-01-06"); // 30 days from 8 December, the date on the paper
   });
 
-  it("a new medicine with no duration is still open-ended, and an important one never ends", async () => {
+  it("a new medicine with no duration is still open-ended, an important one never ends, and a finished course is not added", async () => {
     const w = world();
-    const scan = (await w.api<PrescriptionResult>("POST", "/parents/sunita/prescriptions/scan", { sampleId: "arthritis" })).body;
+    const scan = (await w.api<PrescriptionResult>("POST", "/parents/sunita/prescriptions/scan", { sampleId: "arthritis" })).body; // written on 15 December
     const rows = scan.scan.medicines.map((m) => ({ ...m, durationDays: m.name === "Paracetamol" ? null : m.durationDays, critical: m.name.startsWith("Calcium") }));
-    const done = await w.api<{ added: Medicine[] }>("POST", `/prescriptions/${scan.id}/confirm`, { medicines: rows });
-    const ends = Object.fromEntries(done.body.added.map((m) => [m.name, m.endDate]));
-    expect(ends).toEqual({ Paracetamol: null, Pantoprazole: "2026-12-30", "Calcium with vitamin D3": null });
+    const done = await w.api<{ added: Medicine[]; updated: Medicine[]; skipped: string[] }>("POST", `/prescriptions/${scan.id}/confirm`, { medicines: rows });
+    expect(done.body.added.map((m) => [m.name, m.endDate])).toEqual([["Paracetamol", null]]);
+    expect(done.body.skipped).toEqual(["Pantoprazole"]); // five days from the 15th were over on the 19th
+    // Shelcal is calcium with vitamin D3, so there is no second calcium tablet at lunch.
+    expect(done.body.updated.map((m) => [m.name, m.critical, m.endDate])).toEqual([["Shelcal", true, null]]);
   });
 });
 

@@ -10,7 +10,8 @@ export { nativeAddress, openingLine, renderReply, type Intent } from "./replies.
 export { OPENS, triageState } from "./prism.ts";
 export { addByDefault, differentPatient } from "./vision.ts";
 export { DEMO_PRESCRIPTIONS } from "./samples.ts";
-export { LiveSarvamClient } from "./live.ts";
+export { chunkText, LiveSarvamClient } from "./live.ts";
+export { joinBase64Wavs, joinWavs, wavSeconds } from "./wav.ts";
 export { DemoSarvamClient } from "./demo.ts";
 export { estimateTriage } from "./demo-understanding.ts";
 

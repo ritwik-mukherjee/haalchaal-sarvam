@@ -2,7 +2,7 @@ import { SarvamAIClient, SarvamAIError } from "sarvamai";
 import type { SarvamAI } from "sarvamai";
 import { describeFailure, SarvamCallError } from "./errors.ts";
 import { extractionJsonSchema, extractionMessages, parseExtraction } from "./extraction.ts";
-import { LANGUAGES, MAYURA_CODES, resolveVoice } from "./languages.ts";
+import { LANGUAGES, MAYURA_CODES, resolveVoice, type Speaker } from "./languages.ts";
 import { parseTriage, REVIEW_QUESTIONS, TURN_QUESTIONS } from "./prism.ts";
 import { speakable } from "./speakable.ts";
 import {
@@ -11,6 +11,7 @@ import {
   type Transcription, type TranslateInput, type Translation, type Triage, type TriageInput,
 } from "./types.ts";
 import { parsePrescription, PRESCRIPTION_SCHEMA, VISION_INSTRUCTIONS } from "./vision.ts";
+import { joinBase64Wavs, wavSeconds } from "./wav.ts";
 
 export interface LiveOptions {
   apiKey: string;
@@ -21,9 +22,32 @@ export interface LiveOptions {
 }
 
 /** Thrown inside a call when Sarvam answered but the answer is unusable. */
-class UnusableReply extends Error {}
+class UnusableReply extends Error {
+  readonly retryable: boolean;
+  constructor(message: string, options: { cause?: unknown; retryable?: boolean } = {}) {
+    super(message, { cause: options.cause });
+    this.retryable = options.retryable ?? true;
+  }
+}
 
-const TTS_LIMIT = 2500;
+/** The body of a Sarvam error is { error: { message, code, request_id } }. */
+function upstreamDetails(cause: SarvamAIError): { code: string | null; requestId: string | null } {
+  const error = (cause.body as { error?: { code?: unknown; request_id?: unknown } | null } | null | undefined)?.error;
+  const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+  return { code: text(error?.code), requestId: cause.requestId ?? text(error?.request_id) };
+}
+const aboutSpeaker = (cause: unknown) =>
+  cause instanceof SarvamAIError && cause.statusCode === 400 && /speaker/i.test(JSON.stringify(cause.body ?? ""));
+
+/** Bulbul takes 2,500 characters, but answers only when the whole clip is ready. Shorter pieces keep each request quick. */
+const TTS_CHUNK = 800;
+/** Speaks any language when language_code is set, so it is the last resort for all of them. */
+const LAST_RESORT: Speaker = "roopa_hi_companion";
+const MAX_CLIPS = 60;
+/** Saaras takes up to 30 seconds in one request. */
+const STT_LIMIT_SECONDS = 29.5;
+/** Reasoning tokens count towards this. Sarvam's Starter plan allows at most 4,096. */
+const EXTRACT_MAX_TOKENS = 4000;
 const SCAN_TIMEOUT_MS = 120_000;
 const FAILED_JOB = new Set(["failed", "rejected"]);
 const DONE_JOB = new Set(["completed", "partially_completed"]);
@@ -54,6 +78,8 @@ export class LiveSarvamClient implements SarvamClient {
   readonly mode = "live" as const;
   private readonly sdk: SarvamAIClient;
   private readonly pollIntervalMs: number;
+  /** Recent Bulbul clips, oldest first. Openings and scenario lines are fixed text, so a repeat need not be made again. */
+  private readonly clips = new Map<string, Speech>();
 
   constructor(options: LiveOptions) {
     this.sdk = new SarvamAIClient({
@@ -75,16 +101,20 @@ export class LiveSarvamClient implements SarvamClient {
       return { data, telemetry: telemetry(true) };
     } catch (cause) {
       if (cause instanceof UnusableReply) {
-        throw new SarvamCallError(cause.message, telemetry(false, cause.message), { retryable: true, cause });
+        throw new SarvamCallError(cause.message, telemetry(false, cause.message), { retryable: cause.retryable, cause });
       }
       const status = cause instanceof SarvamAIError ? cause.statusCode : undefined;
-      const { message, retryable } = describeFailure(status, product);
-      throw new SarvamCallError(message, telemetry(false, message), { status: status ?? null, retryable, cause });
+      const { code, requestId } = cause instanceof SarvamAIError ? upstreamDetails(cause) : { code: null, requestId: null };
+      const { message, retryable } = describeFailure(status, product, code);
+      throw new SarvamCallError(message, telemetry(false, message), { status: status ?? null, retryable, code, requestId, cause });
     }
   }
 
   transcribe(input: TranscribeInput): Promise<Timed<Transcription>> {
     return this.timed(MODELS.speechToText, "Saaras v4", "/speech-to-text", async () => {
+      if ((wavSeconds(input.audio) ?? 0) > STT_LIMIT_SECONDS) {
+        throw new UnusableReply("That recording is longer than 30 seconds, the most Saaras can hear in one go.", { retryable: false });
+      }
       const contentType = input.mimeType.split(";")[0]!.trim() || "audio/webm";
       const keyterms = [...new Set((input.keyterms ?? []).map((t) => t.trim()).filter((t) => t && t.length <= 64))].slice(0, 50);
       const response = await this.sdk.speechToText.transcribe({
@@ -95,29 +125,68 @@ export class LiveSarvamClient implements SarvamClient {
         mode: "codemix",
         language_code: LANGUAGES[input.language].code,
         ...(keyterms.length ? { keyterms } : {}),
-      });
-      return { transcript: response.transcript.trim(), languageCode: response.language_code ?? null };
+      }, { timeoutInSeconds: 20 });
+      return { transcript: (response.transcript ?? "").trim(), languageCode: response.language_code ?? null };
     });
   }
 
-  speak(input: SpeakInput): Promise<Timed<Speech>> {
-    return this.timed(MODELS.textToSpeech, "Bulbul v4 Flash", "/text-to-speech", async () => {
-      const languageCode = LANGUAGES[input.language].code;
-      const speaker = resolveVoice(input.language, input.speaker).id;
-      const response = await this.sdk.textToSpeech.convert({
-        text: chunkText(input.text, TTS_LIMIT)[0] ?? "",
-        language_code: languageCode,
-        model: MODELS.textToSpeech,
-        speaker,
-        pace: 0.92, // a little slower, for older ears
-        enable_preprocessing: true,
-        speech_sample_rate: 24000,
-        output_audio_codec: "wav",
-      });
-      const audioBase64 = response.audios[0];
-      if (!audioBase64) throw new UnusableReply("Bulbul v4 Flash returned no audio.");
-      return { audioBase64, mimeType: "audio/wav", speaker, languageCode };
+  async speak(input: SpeakInput): Promise<Timed<Speech>> {
+    const { code: languageCode, voices } = LANGUAGES[input.language];
+    const wanted = resolveVoice(input.language, input.speaker);
+    const model = MODELS.textToSpeech, product = "Bulbul v4 Flash", endpoint = "/text-to-speech";
+    const key = JSON.stringify([wanted.id, input.language, input.text]);
+    const kept = this.clips.get(key);
+    if (kept) {
+      this.keepClip(key, kept);
+      return { data: { ...kept }, telemetry: { model, product, endpoint, simulated: false, ok: true, latencyMs: 0, cached: true } };
+    }
+    const spoken = await this.timed(model, product, endpoint, async () => {
+      if (!/[\p{L}\p{N}]/u.test(input.text)) throw new UnusableReply("There is nothing to read aloud.", { retryable: false });
+      const convert = async (text: string, speaker: Speaker): Promise<string> => {
+        const response = await this.sdk.textToSpeech.convert({
+          text,
+          language_code: languageCode,
+          model,
+          speaker: speaker as SarvamAI.TextToSpeechSpeaker,
+          pace: 0.92, // a little slower, for older ears
+          enable_preprocessing: true,
+          speech_sample_rate: 24000,
+          output_audio_codec: "wav",
+        }, { timeoutInSeconds: 10 + Math.ceil(text.length / 50) });
+        const audio = response.audios?.[0];
+        if (!audio) throw new UnusableReply("Bulbul v4 Flash returned no audio.");
+        return audio;
+      };
+      const [opening, ...rest] = chunkText(input.text, TTS_CHUNK);
+      // Sarvam renames voices now and then. The first piece finds one that works, and the rest use the same one.
+      // Voices of the same gender come first, because the companion's verbs already match it.
+      const others = [...voices.filter((v) => v.gender === wanted.gender), ...voices].map((v) => v.id);
+      const candidates = [...new Set<Speaker>([wanted.id, ...others, LAST_RESORT])];
+      for (const [i, speaker] of candidates.entries()) {
+        let first: string;
+        try {
+          first = await convert(opening!, speaker);
+        } catch (cause) {
+          if (!aboutSpeaker(cause) || i === candidates.length - 1) throw cause;
+          continue;
+        }
+        const clips = [first, ...(await Promise.all(rest.map((text) => convert(text, speaker))))];
+        try {
+          return { audioBase64: joinBase64Wavs(clips), mimeType: "audio/wav", speaker, languageCode };
+        } catch (cause) {
+          throw new UnusableReply("Bulbul v4 Flash returned audio that could not be joined.", { cause });
+        }
+      }
+      throw new UnusableReply("Bulbul v4 Flash has no voice for this language.");
     });
+    this.keepClip(key, spoken.data);
+    return { ...spoken, data: { ...spoken.data } };
+  }
+
+  private keepClip(key: string, clip: Speech): void {
+    this.clips.delete(key); // so that it goes back in as the newest
+    this.clips.set(key, clip);
+    if (this.clips.size > MAX_CLIPS) this.clips.delete(this.clips.keys().next().value!);
   }
 
   converse(input: ConverseInput): Promise<Timed<string>> {
@@ -132,7 +201,7 @@ export class LiveSarvamClient implements SarvamClient {
         max_tokens: 400,
       }, {
         // The parent is waiting. After this the server speaks a prepared line instead.
-        timeoutInSeconds: 12, ...(input.sessionId ? { headers: { "x-session-affinity": input.sessionId } } : {}),
+        timeoutInSeconds: 12, maxRetries: 0, ...(input.sessionId ? { headers: { "x-session-affinity": input.sessionId } } : {}),
       });
       const reply = speakable(response.choices[0]?.message.content ?? "");
       if (!reply) throw new UnusableReply("Sarvam 105B Conversations returned an empty reply.");
@@ -144,27 +213,33 @@ export class LiveSarvamClient implements SarvamClient {
     return this.timed(MODELS.extraction, "Sarvam 105B", "/v2/chat/completions", async () => {
       const messages: { role: "system" | "user" | "assistant"; content: string }[] = extractionMessages(input);
       const schema = extractionJsonSchema(input.medicines.map((m) => m.name));
-      const ask = (strict: boolean) => this.sdk.chat.completionsV2({
+      let strict = true;
+      let effort: "low" | null = "low";
+      const ask = () => this.sdk.chat.completionsV2({
         model: MODELS.extraction,
         messages,
         ...(strict ? { response_format: { type: "json_schema" as const, json_schema: { name: "call_extraction", schema, strict: true } } } : {}),
-        reasoning_effort: "low",
+        // Null turns reasoning off. Sarvam documents it, but the SDK's type leaves it out.
+        reasoning_effort: effort as SarvamAI.ReasoningEffort,
         temperature: 0.1,
-        max_tokens: 6000, // reasoning tokens count towards this
+        max_tokens: EXTRACT_MAX_TOKENS,
       }, { timeoutInSeconds: 90 });
-      let strict = true;
       for (let attempt = 1; ; attempt++) {
-        const response = await ask(strict).catch((cause: unknown) => {
+        const response = await ask().catch((cause: unknown) => {
+          if (!(cause instanceof SarvamAIError) || (cause.statusCode !== 400 && cause.statusCode !== 422)) throw cause;
+          // On the second attempt the null is the only new setting, so it is what was refused.
+          if (effort === null) effort = "low";
           // The prompt describes the JSON too, so a refused schema is not the end of the write-up.
-          if (!strict || !(cause instanceof SarvamAIError) || (cause.statusCode !== 400 && cause.statusCode !== 422)) throw cause;
-          strict = false;
-          return ask(false);
+          else if (strict) strict = false;
+          else throw cause;
+          return ask();
         });
         const content = response.choices[0]?.message.content ?? "";
         try {
           return parseExtraction(content, input);
         } catch (cause) {
           if (attempt === 2) throw new UnusableReply("Sarvam 105B did not return a usable summary.", { cause });
+          effort = null; // reasoning may have used up the tokens and left no answer
           messages.push(
             { role: "assistant", content: content || "(empty)" },
             { role: "user", content: "That was not the JSON object asked for. Reply again with only the JSON object, with every key present and a summary." },
@@ -223,7 +298,7 @@ export class LiveSarvamClient implements SarvamClient {
           target_language_code: input.target as SarvamAI.TranslateTargetLanguage,
           model,
           mode: wide ? "formal" : "modern-colloquial",
-        })));
+        }, { timeoutInSeconds: chunk.length > 500 ? 20 : 8 }))); // a spoken line is short; a story may take longer
       return { text: parts.map((p) => p.translated_text.trim()).join(" "), target: input.target };
     });
   }

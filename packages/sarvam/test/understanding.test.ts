@@ -5,6 +5,7 @@ import { nextIntent } from "../src/demo-converse.ts";
 import { estimateFacts, estimateTriage } from "../src/demo-understanding.ts";
 import { keepSaid, extractionJsonSchema, parseExtraction } from "../src/extraction.ts";
 import { type ChatTurn, LANGUAGE_IDS, SCENARIOS } from "../src/index.ts";
+import { canonical, sameMedicineName } from "../src/medicine-names.ts";
 import { REPLIES } from "../src/replies.ts";
 import { speakable } from "../src/speakable.ts";
 import { differentPatient, parsePrescription } from "../src/vision.ts";
@@ -49,15 +50,31 @@ describe("Demo Mode's conversation", () => {
     expect(new Set(asked).size).toBe(asked.length);
     expect(replies.at(-1)).toBe("bye");
   });
-  it.each(LANGUAGE_IDS)("answers in the right script in %s, and every emergency line says 112", (language) => {
+  it.each(LANGUAGE_IDS)("answers in the right script in %s, and every emergency line gives 108 and 112", (language) => {
     const SCRIPT = { hindi: "Devanagari", hinglish: "Devanagari", marathi: "Devanagari", tamil: "Tamil", telugu: "Telugu", bengali: "Bengali", kannada: "Kannada", gujarati: "Gujarati", malayalam: "Malayalam", odia: "Oriya", punjabi: "Gurmukhi" };
     for (const line of Object.values(REPLIES[language])) {
       const letters = line.replace(/\{\w+\}/g, "").match(/\p{L}/gu) ?? [];
       const native = letters.filter((l) => new RegExp(`\\p{Script=${SCRIPT[language]}}`, "u").test(l));
       expect(native.length / letters.length, line).toBeGreaterThan(0.5);
     }
+    expect(REPLIES[language].urgent).toContain("108");
     expect(REPLIES[language].urgent).toContain("112");
+    expect(REPLIES[language].missed).not.toMatch(/\d/);
+    expect(REPLIES[language].opening.match(/\{child\}/g)).toHaveLength(2); // who it calls for, and who hears about it
   });
+});
+
+describe("medicine names", () => {
+  it.each([
+    ["Telmisartan", "Tab. TELMA 40"], ["Telmisartan", "Telma40"], ["Telma", "Telmisartan Tablets IP 40 mg"], ["Metformin", "Glycomet 500mg"], ["Metformin SR", "Glycomet SR 500"], ["Paracetamol", "Dolo 650"],
+    ["Pantoprazole", "Pan 40"], ["Shelcal", "Calcium with vitamin D3"], ["Shelcal 500", "Calcium + Vit D3"], ["Calcium", "Shelcal"],
+    ["Metoprolol XL", "Met XL 25"], ["Metoprolol", "Metoprolol succinate"], ["Moxifloxacin eye drops", "Moxifloxacin 0.5%"], ["Eliquis", "apixaban 5 mg"],
+  ])("%s is %s", (a, b) => { expect(sameMedicineName(a, b)).toBe(true); expect(sameMedicineName(b, a)).toBe(true); });
+  it.each([
+    ["Telma", "Telma H"], ["Telma", "Telma-AM"], ["Telmisartan", "Telma 40 H"], ["Telmisartan", "Telmisartan + Amlodipine"], ["Metformin", "Glycomet GP 1"], ["Pantoprazole", "Pan D"],
+    ["Metformin", "Metoprolol"], ["Pantoprazole", "Paracetamol"], ["Insulin", "Insulin aspart"], ["Alendronate", "Alendronate with vitamin D3"], ["", ""], ["500 mg", "500 mg"],
+  ])("%s is not %s", (a, b) => { expect(sameMedicineName(a, b)).toBe(false); expect(sameMedicineName(b, a)).toBe(false); });
+  it("leaves a spoken name alone", () => expect(canonical("BP की गोली")).toBe("bp की गोली"));
 });
 
 describe("speakable", () => {

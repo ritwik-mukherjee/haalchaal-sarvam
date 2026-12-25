@@ -1,13 +1,13 @@
 import {
-  type CallExtraction, estimateTriage, type Intent, LANGUAGES, type LanguageId, nativeAddress, openingLine, OPENS, renderReply, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
+  type CallExtraction, canonical, chunkText, estimateTriage, type Intent, joinBase64Wavs, LANGUAGES, type LanguageId, nativeAddress, openingLine, OPENS, renderReply, resolveVoice, sameMedicineName, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
   type Telemetry, type Timed, type Triage, triageState,
 } from "@haalchaal/sarvam";
 import { HttpError } from "./http-error.ts";
-import { alertsFor, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
+import { type AlertDraft, alertsFor, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
 import { companionPrompt, whenWas } from "./prompts.ts";
 import type { CallRow, Repo } from "./repo.ts";
 import { addDays, istDate } from "./time.ts";
-import type { CallEnd, CallStart, Medicine, Memory, Parent, TurnResult } from "./types.ts";
+import type { AlertEvent, CallEnd, CallStart, Medicine, Memory, Parent, StoredAlert, TurnResult } from "./types.ts";
 
 export type TurnInput =
   | { kind: "text"; text: string }
@@ -18,6 +18,8 @@ const ENGLISH = "en-IN";
 /** Enough context for a decision without resending a long call every turn. */
 const TRIAGE_WINDOW = 6;
 const PROMPT_WINDOW = 24;
+/** Characters of a scripted line spoken and transcribed in one go: about 13 seconds at most. */
+const SPOKEN_PIECE = 150;
 /** A call with nothing said for this long was abandoned: a closed tab, a lost request, a crash. */
 const ABANDONED_AFTER_MS = 15 * 60_000;
 
@@ -90,6 +92,14 @@ function dosesMeant(medicine: Medicine, slot: Slot | "unspecified" | undefined, 
   if (!medicine.slots.includes(slot)) return [];
   return [{ slot, day: hour >= OPENS[slot] ? 0 : -1 }];
 }
+/** Dinner spoken of before this hour was last night's. */
+const DINNER_FROM = 17;
+/** For Prism, whose state has a purpose but no list of other names. */
+const withAliases = (medicines: Medicine[]) =>
+  medicines.map((m) => (m.aliases.length ? { ...m, purpose: `${m.purpose || "not stated"}; also called ${m.aliases.join(", ")}` } : m));
+/** Words Saaras should expect: the people and medicines of this family, by every name they go by. */
+export const keyterms = (parent: Parent, medicines: Medicine[]): string[] =>
+  [...new Set([parent.calledAs, parent.childName, ...medicines.flatMap((m) => [m.name, ...m.aliases]), ...parent.contacts.map((c) => c.name)])];
 const inIndia = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...options });
 const indiaHour = (at: Date) => Number(at.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit" }).slice(0, 2));
 
@@ -97,8 +107,12 @@ export class CallService {
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private readonly writeUpFailures = new Map<string, number>();
 
-  constructor(private readonly repo: Repo, private readonly sarvam: SarvamClient, private readonly now: () => Date, private readonly log: Log = SILENT) {}
+  constructor(private readonly repo: Repo, private readonly sarvam: SarvamClient, private readonly now: () => Date, private readonly log: Log = SILENT, private readonly onAlert: (event: AlertEvent) => void = () => {}) {}
 
+  /** Call after the transaction has committed. Sends the title and nothing else about anyone's health. */
+  private announce(alerts: (StoredAlert | null)[]) {
+    for (const alert of alerts) if (alert) this.onAlert({ id: alert.id, parentId: alert.parentId, severity: alert.severity, title: alert.title });
+  }
   private translate(run: Run, text: string, language: LanguageId) {
     return run.attempt(this.sarvam.translate({ text, source: LANGUAGES[language].code, target: ENGLISH })).then((t) => t?.text ?? null);
   }
@@ -138,7 +152,7 @@ export class CallService {
     const scenario = scenarioId ? SCENARIOS.find((s) => s.id === scenarioId) : undefined;
     if (scenarioId && scenario?.parentId !== parentId) throw new HttpError(404, "That scenario does not exist for this parent.");
     const language = scenario?.language ?? parent.language;
-    const text = scenario?.opening.text ?? openingLine(language, parent.calledAs);
+    const text = scenario?.opening.text ?? openingLine(language, parent.calledAs, parent.childName);
     const run = new Run(this.log);
     const [audio, english] = await Promise.all([
       run.attempt(this.sarvam.speak({ text, language, speaker: this.voiceFor(parent, language) })),
@@ -172,7 +186,7 @@ export class CallService {
     const important = medicines.filter((m) => m.critical && m.slots.some((slot) => hour >= OPENS[slot]));
     const due = { importantMedicineDue: important.length > 0 };
     const judging = run.attempt(this.sarvam.triage({
-      state: triageState({ at, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines, turns: earlier.slice(-TRIAGE_WINDOW), latest: text }),
+      state: triageState({ at, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines: withAliases(medicines), turns: earlier.slice(-TRIAGE_WINDOW), latest: text }),
     }));
     // Translating what was said needs only the transcript. It starts once Prism's request has gone, and is collected at the end.
     const aside = new Run(this.log);
@@ -186,12 +200,14 @@ export class CallService {
     // What this call had raised before this line, so the companion follows up instead of repeating itself.
     const raised = this.repo.callAlerts(callId).map(({ kind, severity }) => ({ kind, severity }));
     const heardAt = this.now().toISOString();
+    const news: (StoredAlert | null)[] = [];
     const heard = this.repo.atomically(() => {
       const turn = this.repo.addTurn(callId, { role: "parent", text, english: null, triage, telemetry: [...run.telemetry], createdAt: heardAt });
-      if (triage) for (const draft of alertsFor(triage, parent.calledAs, due)) this.repo.raiseAlert(call, draft, { text, english: null }, heardAt);
-      else if (netWorried) this.repo.raiseAlert(call, uncheckedAlert(parent.calledAs, "keywords"), { text, english: null }, heardAt);
+      const drafts: AlertDraft[] = triage ? alertsFor(triage, parent.calledAs, due) : netWorried ? [uncheckedAlert(parent.calledAs, "keywords")] : [];
+      for (const draft of drafts) news.push(this.repo.raiseAlert(call, draft, { text, english: null }, heardAt));
       return turn;
     });
+    this.announce(news);
 
     const recent = this.repo.recentCalls(parent.id, 3);
     const written = await run.attempt(this.sarvam.converse({
@@ -203,6 +219,7 @@ export class CallService {
           time: inIndia(at, { hour: "numeric", minute: "2-digit" }), hour,
         },
         doses: this.repo.doses(parent.id, today),
+        aliases: Object.fromEntries(medicines.map((m) => [m.id, m.aliases])),
         earlierCalls: recent.map((c) => ({ when: whenWas(c.date, today), summary: c.extraction.summary })),
         followUps: recent[0]?.extraction.followUps ?? [],
         storiesTold: this.repo.memories(parent.id).slice(0, 8).map((m) => (m.era ? `${m.title} (${m.era})` : m.title)),
@@ -245,21 +262,31 @@ export class CallService {
 
   private async hear(call: CallRow, parent: Parent, input: TurnInput, run: Run): Promise<{ text: string; parentAudio: Speech | null }> {
     if (input.kind === "text") return { text: input.text.trim(), parentAudio: null };
-    const keyterms = [parent.calledAs, parent.childName, ...this.repo.medicines(parent.id, istDate(this.now())).map((m) => m.name)];
+    const terms = keyterms(parent, this.repo.medicines(parent.id, istDate(this.now())));
     if (input.kind === "audio") {
-      const heard = await run.need(this.sarvam.transcribe({ audio: input.audio, mimeType: input.mimeType, language: call.language, keyterms, ...(input.hint ? { hint: input.hint } : {}) }));
+      const heard = await run.need(this.sarvam.transcribe({ audio: input.audio, mimeType: input.mimeType, language: call.language, keyterms: terms, ...(input.hint ? { hint: input.hint } : {}) }));
       return { text: heard.transcript, parentAudio: null };
     }
     const scenario = SCENARIOS.find((s) => s.id === call.scenarioId);
     const line = scenario?.lines[input.line];
     if (!scenario || !line) throw new HttpError(400, "That line is not part of this call.");
+    const live = this.sarvam.mode === "live";
     // Live scenarios are a real round trip: Bulbul speaks the parent's line and Saaras has to understand it.
-    const parentAudio = this.sarvam.mode === "live"
-      ? await run.need(this.sarvam.speak({ text: line.parent.text, language: call.language, speaker: scenario.parentVoice })) : null;
-    const heard = await run.need(this.sarvam.transcribe({
-      audio: Buffer.from(parentAudio?.audioBase64 ?? "", "base64"), mimeType: "audio/wav", language: call.language, keyterms, hint: line.parent.text,
+    // Saaras hears at most 30 seconds at a time, so a long story goes through in pieces.
+    const pieces = await Promise.all((live ? chunkText(line.parent.text, SPOKEN_PIECE) : [line.parent.text]).map(async (text) => {
+      const steps = new Run(this.log);
+      const speech = live ? await steps.need(this.sarvam.speak({ text, language: call.language, speaker: scenario.parentVoice })) : null;
+      const { transcript } = await steps.need(this.sarvam.transcribe({
+        audio: Buffer.from(speech?.audioBase64 ?? "", "base64"), mimeType: "audio/wav", language: call.language, keyterms: terms, hint: text,
+      }));
+      return { speech, transcript, telemetry: steps.telemetry };
     }));
-    return { text: heard.transcript, parentAudio };
+    run.telemetry.push(...pieces.flatMap((piece) => piece.telemetry));
+    const first = pieces[0]?.speech;
+    return {
+      text: pieces.map((piece) => piece.transcript).filter(Boolean).join(" "),
+      parentAudio: first ? { ...first, audioBase64: joinBase64Wavs(pieces.map((piece) => piece.speech?.audioBase64 ?? "")) } : null,
+    };
   }
 
   /** Safe to call twice: the second caller gets the record the first one saved. */
@@ -294,7 +321,7 @@ export class CallService {
       extraction = await run.need(this.sarvam.extract({
         parentName: parent.name, calledAs: parent.calledAs, childName: parent.childName, relation: parent.relation, language: call.language, turns: chat,
         at: { weekday: inIndia(spokenAt, { weekday: "long" }), time: inIndia(spokenAt, { hour: "numeric", minute: "2-digit" }), hour },
-        medicines: medicines.map(({ name, purpose, slots, critical }) => ({ name, purpose, slots, critical, due: slots.filter((slot) => hour >= OPENS[slot]) })),
+        medicines: medicines.map(({ name, purpose, aliases, slots, critical }) => ({ name, purpose, aliases, slots, critical, due: slots.filter((slot) => hour >= OPENS[slot]) })),
       }));
     } catch (error) {
       if (!(error instanceof SarvamCallError)) throw error;
@@ -323,7 +350,7 @@ export class CallService {
     const englishOf = new Map(said.map((t) => [loose(t.text), t.english]));
     const [triage, storyEnglish, highlights] = await Promise.all([
       run.attempt(this.sarvam.triage({
-        state: triageState({ at: spokenAt, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines, turns: chat, summary: extraction.summary }),
+        state: triageState({ at: spokenAt, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines: withAliases(medicines), turns: chat, summary: extraction.summary }),
       })),
       story ? (englishOf.get(loose(story.original)) ?? this.translate(run, story.original, call.language)) : null,
       Promise.all(extraction.highlights.map(async (original) => ({
@@ -333,6 +360,7 @@ export class CallService {
 
     const at = this.now();
     const yesterday = addDays(call.date, -1);
+    const news: (StoredAlert | null)[] = [];
     const memory = this.repo.atomically((): Memory | null => {
       this.repo.completeCall(callId, { endedAt: at.toISOString(), extraction, highlights, triage });
       for (const report of extraction.medicines) {
@@ -347,16 +375,21 @@ export class CallService {
           }
         }
       }
-      for (const meal of extraction.meals) this.repo.recordMeal({ ...meal, parentId: parent.id, date: call.date, callId });
+      for (const meal of extraction.meals) {
+        const lastNight = meal.meal === "dinner" && hour < DINNER_FROM;
+        // Like last night's tablet: filled in only if that day has no dinner yet.
+        if (lastNight && this.repo.meals(parent.id, yesterday).some((m) => m.meal === "dinner")) continue;
+        this.repo.recordMeal({ ...meal, parentId: parent.id, date: lastNight ? yesterday : call.date, callId });
+      }
       if (triage) {
         for (const draft of alertsFor(triage, parent.calledAs, due)) {
           const worst = worstTurn(said, draft.kind, parent.calledAs);
-          this.repo.raiseAlert(call, draft, { text: worst.text, english: worst.english }, at.toISOString(), "if-more-severe");
+          news.push(this.repo.raiseAlert(call, draft, { text: worst.text, english: worst.english }, at.toISOString(), "if-more-severe"));
         }
       } else if (said.some((turn) => turn.triage === null)) {
         // Neither the review nor at least one line was checked. The dashboard must say so, not just show no badge.
         const last = said.at(-1)!;
-        this.repo.raiseAlert(call, uncheckedAlert(parent.calledAs, "call"), { text: last.text, english: last.english }, at.toISOString(), "if-more-severe");
+        news.push(this.repo.raiseAlert(call, uncheckedAlert(parent.calledAs, "call"), { text: last.text, english: last.english }, at.toISOString(), "if-more-severe"));
       }
       if (!story) return null;
       const told = this.repo.memories(parent.id).find((m) => loose(m.original) === loose(story.original));
@@ -366,18 +399,23 @@ export class CallService {
         original: story.original, translations: storyEnglish ? { [ENGLISH]: storyEnglish } : {}, createdAt: at.toISOString(),
       });
     });
+    this.announce(news);
     return { call: this.repo.record(callId), memory, alerts: this.repo.callAlerts(callId), telemetry: run.telemetry, warnings: run.warnings };
   }
 }
 
-export function sameMedicine(a: string, b: string): boolean {
-  const x = loose(a), y = loose(b);
-  return x.length > 0 && y.length > 0 && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `));
+type Named = { name: string; aliases?: string[] };
+/** The same medicine, by name, brand or any of its other names. "Telma H" is not "Telma". */
+export function sameMedicine(a: Named, b: Named): boolean {
+  const names = (m: Named) => [m.name, ...(m.aliases ?? [])];
+  return names(a).some((x) => names(b).some((y) => (loose(x) !== "" && loose(x) === loose(y)) || sameMedicineName(x, y)));
 }
 
-/** The medicine a name refers to: the one with exactly that name if there is one, else the first whose name it extends or shortens. */
-export function findMedicine<M extends { name: string }>(medicines: M[], name: string): M | undefined {
-  return medicines.find((m) => loose(m.name) === loose(name)) ?? medicines.find((m) => sameMedicine(m.name, name));
+/** The medicine a name refers to: the one with exactly that name if there is one, then the same medicine under a brand, then a longer or shorter form of it. */
+export function findMedicine<M extends Named>(medicines: M[], name: string): M | undefined {
+  return medicines.find((m) => loose(m.name) === loose(name))
+    ?? medicines.find((m) => canonical(name) !== "" && [m.name, ...(m.aliases ?? [])].some((n) => canonical(n) === canonical(name)))
+    ?? medicines.find((m) => sameMedicine(m, { name }));
 }
 
 function preparedIntent(t: Triage | null): Intent {

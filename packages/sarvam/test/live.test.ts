@@ -101,6 +101,16 @@ describe("sarvam-105b", () => {
     const { client, sent } = clientWith(() => chatReply("sorry"), () => chatReply(JSON.stringify(extraction)));
     expect((await client.extract(extractInput)).data.moodScore).toBe(3);
     expect(sent).toHaveLength(2);
+    // The second attempt has reasoning off, because reasoning can use up the tokens and leave no answer.
+    expect(sent.map((s) => s.json.reasoning_effort)).toEqual(["low", null]);
+    expect(sent[1]!.json.messages.at(-1).content).toContain("only the JSON object");
+    for (const s of sent) expect(s.json.max_tokens).toBeLessThanOrEqual(4000);
+  });
+  it("goes back to low reasoning, with the schema, if Sarvam refuses to turn it off", async () => {
+    const { client, sent } = clientWith(() => chatReply(null, "length"), () => [400, { error: { message: "reasoning_effort", code: "x" } }], () => chatReply(JSON.stringify(extraction)));
+    expect((await client.extract(extractInput)).data.summary).toBe("She is well.");
+    expect(sent.map((s) => s.json.reasoning_effort)).toEqual(["low", null, "low"]);
+    expect(sent[2]!.json.response_format.type).toBe("json_schema");
   });
   it("treats one bad value as unknown, and fails only when there is no summary", async () => {
     const odd = clientWith(() => chatReply(JSON.stringify({ ...extraction, moodScore: 11, highlights: ["never said"] })));
@@ -218,4 +228,14 @@ describe("errors", () => {
       expect(error.retryable).toBe(retryable);
       expect(error.telemetry).toMatchObject({ ok: false, model: "bulbul:v4-flash" });
     });
+  it("keeps Sarvam's code and request ID for the logs, and out of the message and telemetry", async () => {
+    const { client } = clientWith(() => [422, { error: { message: "raw", code: "invalid_thing", request_id: "req-1" } }]);
+    const error = await client.speak({ text: "a", language: "hindi" }).catch((e) => e);
+    expect(error).toMatchObject({ status: 422, code: "invalid_thing", requestId: "req-1" });
+    expect(error.message + JSON.stringify(error.telemetry)).not.toMatch(/invalid_thing|req-1|raw/);
+  });
+  it("treats a used-up seat budget as out of credit, not as a rate limit", async () => {
+    const { client } = clientWith(() => [429, { error: { message: "raw", code: "seat_budget_exhausted_error" } }]);
+    await expect(client.speak({ text: "a", language: "hindi" })).rejects.toMatchObject({ message: expect.stringMatching(/credit/i), retryable: false, status: 429 });
+  });
 });

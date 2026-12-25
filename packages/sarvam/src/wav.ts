@@ -1,0 +1,49 @@
+interface WavParts { header: Uint8Array; pcm: Uint8Array; byteRate: number; dataSizeAt: number }
+
+function parseWav(bytes: Uint8Array): WavParts | null {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 44 || v.getUint32(0) !== 0x52494646 || v.getUint32(8) !== 0x57415645) return null; // "RIFF", "WAVE"
+  let byteRate = 0;
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const id = v.getUint32(at), size = v.getUint32(at + 4, true);
+    if (id === 0x666d7420 && at + 20 <= bytes.length) byteRate = v.getUint32(at + 16, true); // "fmt "
+    if (id === 0x64617461) { // "data"
+      const start = at + 8;
+      // A streamed WAV can declare 0 or 0xFFFFFFFF here, so the size is never trusted past the end of the file.
+      const length = size === 0 || size > bytes.length - start ? bytes.length - start : size;
+      return byteRate ? { header: bytes.subarray(0, start), pcm: bytes.subarray(start, start + length), byteRate, dataSizeAt: at + 4 } : null;
+    }
+    at += 8 + size + (size % 2);
+  }
+  return null;
+}
+
+/** Seconds of audio in a PCM WAV, or null if the bytes are not one. */
+export function wavSeconds(bytes: Uint8Array): number | null {
+  const wav = parseWav(bytes);
+  return wav ? wav.pcm.length / wav.byteRate : null;
+}
+
+/** Joins PCM WAV clips in one format (same model, sample rate and codec) into one clip. */
+export function joinWavs(clips: Uint8Array[]): Uint8Array {
+  const parts = clips.map(parseWav).filter((p) => p !== null);
+  const first = parts[0];
+  if (!first || parts.length < clips.length || parts.some((p) => p.byteRate !== first.byteRate)) throw new Error("The clips are not PCM WAV in one format.");
+  const pcmLength = parts.reduce((sum, p) => sum + p.pcm.length, 0);
+  const out = new Uint8Array(first.header.length + pcmLength);
+  out.set(first.header);
+  let at = first.header.length;
+  for (const { pcm } of parts) {
+    out.set(pcm, at);
+    at += pcm.length;
+  }
+  const v = new DataView(out.buffer);
+  v.setUint32(4, out.length - 8, true);
+  v.setUint32(first.dataSizeAt, pcmLength, true);
+  return out;
+}
+
+/** The same for clips as Bulbul returns them. A single clip is passed through untouched. */
+export function joinBase64Wavs(clips: string[]): string {
+  return clips.length === 1 ? clips[0]! : Buffer.from(joinWavs(clips.map((clip) => Buffer.from(clip, "base64")))).toString("base64");
+}

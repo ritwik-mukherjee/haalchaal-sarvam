@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CallExtraction, Slot, Telemetry, Triage } from "@haalchaal/sarvam";
+import type { CallExtraction, PrescriptionScan, Slot, Telemetry, Triage } from "@haalchaal/sarvam";
 import { type Db, transaction } from "./db.ts";
 import { HttpError } from "./http-error.ts";
 import { type AlertDraft, SEVERITY_ORDER } from "./policy.ts";
@@ -47,21 +47,27 @@ export class Repo {
   // Medicines and doses
 
   private toMedicine = (r: Row): Medicine => ({
-    id: r.id, parentId: r.parent_id, name: r.name, dosage: r.dosage, purpose: r.purpose, slots: JSON.parse(r.slots), food: r.food,
+    id: r.id, parentId: r.parent_id, name: r.name, dosage: r.dosage, purpose: r.purpose, slots: JSON.parse(r.slots), food: r.food, aliases: JSON.parse(r.aliases),
     critical: r.critical === 1, source: r.source, startDate: r.start_date, endDate: r.end_date,
   });
   /** Medicines on the schedule for one day. */
   medicines = (parentId: string, date: string): Medicine[] =>
     this.all("SELECT * FROM medicines WHERE parent_id=? AND active=1 AND start_date<=? AND (end_date IS NULL OR end_date>=?) ORDER BY rowid", parentId, date, date).map(this.toMedicine);
+  /** One medicine that is still on the schedule. */
+  medicine(id: string): Medicine {
+    const r = this.one("SELECT * FROM medicines WHERE id=? AND active=1", id);
+    if (!r) throw new HttpError(404, "That medicine does not exist.");
+    return this.toMedicine(r);
+  }
   addMedicine(m: Omit<Medicine, "id">): Medicine {
     const id = randomUUID();
-    this.run("INSERT INTO medicines (id,parent_id,name,dosage,purpose,slots,food,critical,source,start_date,end_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-      id, m.parentId, m.name, m.dosage, m.purpose, JSON.stringify(m.slots), m.food, m.critical ? 1 : 0, m.source, m.startDate, m.endDate);
+    this.run("INSERT INTO medicines (id,parent_id,name,dosage,purpose,aliases,slots,food,critical,source,start_date,end_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+      id, m.parentId, m.name, m.dosage, m.purpose, JSON.stringify(m.aliases), JSON.stringify(m.slots), m.food, m.critical ? 1 : 0, m.source, m.startDate, m.endDate);
     return { ...m, id };
   }
   updateMedicine(m: Medicine): Medicine {
-    this.run("UPDATE medicines SET dosage=?,purpose=?,slots=?,food=?,critical=?,source=?,end_date=? WHERE id=?",
-      m.dosage, m.purpose, JSON.stringify(m.slots), m.food, m.critical ? 1 : 0, m.source, m.endDate, m.id);
+    this.run("UPDATE medicines SET name=?,dosage=?,purpose=?,aliases=?,slots=?,food=?,critical=?,source=?,end_date=? WHERE id=?",
+      m.name, m.dosage, m.purpose, JSON.stringify(m.aliases), JSON.stringify(m.slots), m.food, m.critical ? 1 : 0, m.source, m.endDate, m.id);
     return m;
   }
   /** Keeps the row, because past doses still refer to it. */
@@ -80,9 +86,11 @@ export class Repo {
   /** Slots of one medicine that some other call has already recorded for that day. */
   reportedSlots = (medicineId: string, date: string, exceptCallId: string): Slot[] =>
     this.all("SELECT slot FROM doses WHERE medicine_id=? AND date=? AND (call_id IS NULL OR call_id<>?)", medicineId, date, exceptCallId).map((r) => r.slot as Slot);
+  /** A miss reported on one call stays a miss: a later call saying "I took it" may mean a late dose, or another tablet. */
   recordDose(d: { parentId: string; medicineId: string; date: string; slot: string; status: "taken" | "missed"; callId: string }) {
     this.run(`INSERT INTO doses (parent_id,medicine_id,date,slot,status,call_id) VALUES (?,?,?,?,?,?)
-      ON CONFLICT (medicine_id,date,slot) DO UPDATE SET status=excluded.status, call_id=excluded.call_id`, d.parentId, d.medicineId, d.date, d.slot, d.status, d.callId);
+      ON CONFLICT (medicine_id,date,slot) DO UPDATE SET status=excluded.status, call_id=excluded.call_id
+      WHERE NOT (doses.status='missed' AND excluded.status='taken' AND doses.call_id IS NOT excluded.call_id)`, d.parentId, d.medicineId, d.date, d.slot, d.status, d.callId);
   }
 
   // Meals
@@ -151,16 +159,27 @@ export class Repo {
     const range = dateRange(end, days);
     const from = range[0]!;
     const doses = new Map(this.all("SELECT date, sum(status='taken') taken, sum(status='missed') missed FROM doses WHERE parent_id=? AND date BETWEEN ? AND ? GROUP BY date", parentId, from, end).map((r) => [r.date, r]));
-    // Later calls overwrite earlier ones, so the last score of each day wins.
-    const scores = new Map<string, { mood: number | null; memory: number | null }>();
-    for (const r of this.all("SELECT date,extraction FROM calls WHERE parent_id=? AND status='completed' AND date BETWEEN ? AND ? ORDER BY ended_at, rowid", parentId, from, end)) {
+    // Later calls overwrite earlier ones, so the last score of each day wins. The words come from the last call,
+    // except the mood label, which stays with the call that gave the mood.
+    const said = new Map<string, Pick<TrendDay, "mood" | "memory" | "label" | "callId" | "summary" | "quote">>();
+    for (const r of this.all("SELECT id,date,extraction,highlights FROM calls WHERE parent_id=? AND status='completed' AND date BETWEEN ? AND ? ORDER BY ended_at, rowid", parentId, from, end)) {
       const e = JSON.parse(r.extraction) as CallExtraction;
-      const earlier = scores.get(r.date);
-      scores.set(r.date, { mood: e.moodScore ?? earlier?.mood ?? null, memory: e.memoryScore ?? earlier?.memory ?? null });
+      const earlier = said.get(r.date);
+      said.set(r.date, {
+        mood: e.moodScore ?? earlier?.mood ?? null, memory: e.memoryScore ?? earlier?.memory ?? null,
+        label: (e.moodScore === null ? earlier?.label : e.moodLabel) || null,
+        callId: r.id, summary: e.summary || null, quote: parse<CallRecord["highlights"]>(r.highlights)?.[0] ?? null,
+      });
     }
     return range.map((date) => {
       const { taken = 0, missed = 0 } = doses.get(date) ?? {};
-      return { date, taken, missed, adherence: taken + missed ? Math.round((100 * taken) / (taken + missed)) : null, mood: scores.get(date)?.mood ?? null, memory: scores.get(date)?.memory ?? null };
+      return {
+        date, taken, missed, adherence: taken + missed ? Math.round((100 * taken) / (taken + missed)) : null,
+        // A medicine removed or moved since then still has its old doses, so never fewer than were reported.
+        scheduled: Math.max(this.doses(parentId, date).length, taken + missed),
+        meals: this.meals(parentId, date),
+        ...(said.get(date) ?? { mood: null, memory: null, label: null, callId: null, summary: null, quote: null }),
+      };
     });
   }
 
@@ -199,16 +218,18 @@ export class Repo {
    * One alert per kind per call. It is replaced only by a stronger signal, so the excerpt stays with the worst moment.
    * `reopen`: whether a stronger signal may reopen an alert the family already dealt with. True for something newly
    * said; at the end-of-call review, only when the severity rises, because no new words were spoken.
+   * Returns the alert if it is new or stronger and still open, so an open dashboard can be told. Otherwise null.
    */
-  raiseAlert(call: CallRow, draft: AlertDraft, excerpt: { text: string; english: string | null }, at: string, reopen: "always" | "if-more-severe" = "always") {
+  raiseAlert(call: CallRow, draft: AlertDraft, excerpt: { text: string; english: string | null }, at: string, reopen: "always" | "if-more-severe" = "always"): StoredAlert | null {
     const existing = this.one("SELECT * FROM alerts WHERE call_id=? AND kind=?", call.id, draft.kind);
+    const id: string = existing?.id ?? randomUUID();
     if (!existing) {
       this.run("INSERT INTO alerts (id,parent_id,call_id,kind,severity,title,detail,probability,excerpt,excerpt_english,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        randomUUID(), call.parentId, call.id, draft.kind, draft.severity, draft.title, draft.detail, draft.probability, excerpt.text, excerpt.english, at);
-      return;
+        id, call.parentId, call.id, draft.kind, draft.severity, draft.title, draft.detail, draft.probability, excerpt.text, excerpt.english, at);
+      return this.alert(id);
     }
     const rank = SEVERITY_ORDER[draft.severity] - SEVERITY_ORDER[existing.severity as StoredAlert["severity"]];
-    if (rank > 0 || (rank === 0 && (draft.probability ?? 0) <= (existing.probability ?? 0))) return;
+    if (rank > 0 || (rank === 0 && (draft.probability ?? 0) <= (existing.probability ?? 0))) return null;
     if (reopen === "always" || rank < 0) {
       // A stronger signal reopens an alert that was already dealt with.
       this.run("UPDATE alerts SET severity=?,title=?,detail=?,probability=?,excerpt=?,excerpt_english=?,created_at=?,resolution=NULL,resolved_at=NULL WHERE id=?",
@@ -216,7 +237,10 @@ export class Repo {
     } else {
       this.run("UPDATE alerts SET probability=?,excerpt=?,excerpt_english=? WHERE id=?", draft.probability, excerpt.text, excerpt.english, existing.id);
     }
+    const alert = this.alert(id);
+    return alert.resolution ? null : alert;
   }
+  private alert = (id: string): StoredAlert => this.toAlert(this.one("SELECT * FROM alerts WHERE id=?", id)!);
   setExcerptEnglish = (callId: string, excerpt: string, english: string) =>
     void this.run("UPDATE alerts SET excerpt_english=? WHERE call_id=? AND excerpt=?", english, callId, excerpt);
   /** Resolves this alert and every other open alert of its kind for the same parent. Never overwrites an earlier answer. */
@@ -224,7 +248,7 @@ export class Repo {
     const clicked = this.one("SELECT parent_id,kind FROM alerts WHERE id=?", id);
     if (!clicked) throw new HttpError(404, "That alert does not exist.");
     this.run("UPDATE alerts SET resolution=?,resolved_at=? WHERE parent_id=? AND kind=? AND resolution IS NULL", resolution, at, clicked.parent_id, clicked.kind);
-    return this.toAlert(this.one("SELECT * FROM alerts WHERE id=?", id)!);
+    return this.alert(id);
   }
 
   // Memories
@@ -255,15 +279,15 @@ export class Repo {
 
   // Prescriptions
 
-  addPrescription(parentId: string, filename: string, scan: unknown, telemetry: Telemetry, at: string): string {
+  addPrescription(parentId: string, filename: string, scan: PrescriptionScan, telemetry: Telemetry, at: string): string {
     const id = randomUUID();
     this.run("INSERT INTO prescriptions (id,parent_id,filename,scan,telemetry,status,created_at) VALUES (?,?,?,?,?,'scanned',?)", id, parentId, filename, JSON.stringify(scan), JSON.stringify(telemetry), at);
     return id;
   }
-  prescription(id: string): { parentId: string; status: string } {
-    const r = this.one("SELECT parent_id,status FROM prescriptions WHERE id=?", id);
+  prescription(id: string): { parentId: string; status: string; scan: PrescriptionScan } {
+    const r = this.one("SELECT parent_id,status,scan FROM prescriptions WHERE id=?", id);
     if (!r) throw new HttpError(404, "That scan does not exist.");
-    return { parentId: r.parent_id, status: r.status };
+    return { parentId: r.parent_id, status: r.status, scan: JSON.parse(r.scan) };
   }
   confirmPrescription = (id: string) => void this.run("UPDATE prescriptions SET status='confirmed' WHERE id=?", id);
 }

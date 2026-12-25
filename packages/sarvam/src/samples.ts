@@ -15,12 +15,12 @@ export const DEMO_PRESCRIPTIONS: Record<string, PrescriptionScan> = {
     ],
   },
   "eye-drops": {
-    documentType: "prescription", doctor: "Dr. Arvind Rao", patient: "Sunita Sharma", date: "2026-12-20",
-    advice: "Wear dark glasses outdoors. Do not rub the eye. No head bath for 10 days.",
+    documentType: "prescription", doctor: "Dr. S. Venkataraman", patient: "Raghavan Iyer", date: "2026-12-08",
+    advice: "Wear dark glasses outdoors. Do not rub the eye. No head bath for 10 days. Wait 5 minutes between two drops. Review after 1 week.",
     medicines: [
-      m("Moxifloxacin eye drops", "1 drop, right eye", ["morning", "afternoon", "night"], "any", 7, "Prevents infection", 0.93),
-      m("Prednisolone eye drops", "1 drop, right eye", ["morning", "afternoon", "night"], "any", 21, "Reduces swelling", 0.91),
-      m("Carboxymethylcellulose eye drops", "1 drop, both eyes", ["morning", "night"], "any", 30, "Dryness", 0.88),
+      m("Moxifloxacin eye drops", "0.5%, 1 drop, right eye", ["morning", "afternoon", "night"], "any", 7, "Prevents infection", 0.93),
+      m("Prednisolone acetate eye drops", "1%, 1 drop, right eye", ["morning", "afternoon", "night"], "any", 21, "Reduces swelling", 0.91),
+      m("Carboxymethylcellulose eye drops", "0.5%, 1 drop, both eyes", ["morning", "night"], "any", 30, "Dryness", 0.88),
     ],
   },
   arthritis: {

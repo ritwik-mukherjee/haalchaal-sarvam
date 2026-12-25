@@ -78,7 +78,8 @@ describe("dashboard", () => {
     expect(d.meals.filter((m) => m.eaten).map((m) => m.meal)).toEqual(["breakfast", "lunch"]);
     expect(d.mood!.score).toBe(4.2);
     expect(d.openAlerts).toEqual([]);
-    expect(d.latestCall!.highlights[0]!.english).toMatch(/sweater/);
+    expect(d.latestCall!.highlights[0]!.english).toMatch(/methi/);
+    expect(d.safety).toEqual({ turns: 3, unchecked: 0, reviewed: true });
   });
   it("says so when there was no call today", async () => {
     app = createApp({ db, sarvam: new DemoSarvamClient(), now: () => new Date("2026-12-28T10:00:00Z") });
@@ -202,6 +203,7 @@ describe("when Sarvam has trouble", () => {
     expect(turns[0]!.triage).toBeNull();
     expect(turns[0]!.warnings).toHaveLength(1);
     expect((await api<CallEnd>("POST", `/calls/${callId}/end`)).body.call!.triage).toBeNull();
+    expect((await dashboard()).safety).toEqual({ turns: 1, unchecked: 1, reviewed: false }); // missing is not safe
   });
   it("returns the reply without audio when speech fails", async () => {
     setup(Object.assign(new DemoSarvamClient(), { speak: () => fail("bulbul:v4-flash") }));
@@ -273,14 +275,15 @@ describe("prescriptions", () => {
     expect(png.body.error!.message).toMatch(/SARVAM_API_KEY/);
   });
   it("ends a fixed course on time", async () => {
-    const { body } = await api<PrescriptionResult>("POST", "/parents/sunita/prescriptions/scan", { sampleId: "eye-drops" });
+    const { body } = await api<PrescriptionResult>("POST", "/parents/raghavan/prescriptions/scan", { sampleId: "eye-drops" });
     await api("POST", `/prescriptions/${body.id}/confirm`, { medicines: body.scan.medicines.map((m) => ({ ...m, critical: false })) });
     const names = async (day: string) => {
       app = createApp({ db, sarvam: new DemoSarvamClient(), now: () => new Date(`${day}T10:00:00Z`) });
-      return new Set((await dashboard()).medicines.items.map((i) => i.name));
+      return new Set((await dashboard("raghavan")).medicines.items.map((i) => i.name));
     };
-    expect(await names("2027-01-01")).toContain("Moxifloxacin eye drops"); // day 7
-    expect(await names("2027-01-02")).not.toContain("Moxifloxacin eye drops");
+    // Written on 8 December for 21 days, and scanned on the 26th: the course is counted from the paper, not from the scan.
+    expect(await names("2026-12-28")).toContain("Prednisolone acetate eye drops"); // day 21
+    expect(await names("2026-12-29")).not.toContain("Prednisolone acetate eye drops");
   });
   it("never lets an important or ongoing medicine drop off the schedule", async () => {
     const { body } = await scan();

@@ -1,5 +1,7 @@
 import type { LanguageId } from "./languages.ts";
 
+export { canonical, sameMedicineName } from "./medicine-names.ts";
+
 /** Exact Sarvam model IDs used by HaalChaal. */
 export const MODELS = {
   speechToText: "saaras:v4",
@@ -24,6 +26,8 @@ export interface Telemetry {
   /** True when Demo Mode produced the result and nothing was sent to Sarvam. */
   simulated: boolean;
   ok: boolean;
+  /** Real audio from an earlier identical request, so nothing was sent to Sarvam this time. */
+  cached?: true;
   error?: string;
 }
 
@@ -172,7 +176,7 @@ export interface ExtractInput {
   language: LanguageId;
   /** When the call took place, in India. */
   at: { weekday: string; time: string; hour: number };
-  medicines: { name: string; purpose: string; slots: Slot[]; critical: boolean; /** Slots already due at the time of the call. */ due: Slot[] }[];
+  medicines: { name: string; purpose: string; /** Brands and spoken names. */ aliases?: string[]; slots: Slot[]; critical: boolean; /** Slots already due at the time of the call. */ due: Slot[] }[];
   turns: ChatTurn[];
 }
 

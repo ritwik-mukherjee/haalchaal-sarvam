@@ -28,4 +28,8 @@ if (existsSync(dist)) {
 const server = serve({ fetch: app.fetch, port: config.port, hostname: "127.0.0.1" }, () => {
   console.log(`HaalChaal server on http://localhost:${config.port} (${sarvam.mode} mode)`);
 });
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.close(() => process.exit(0)));
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
+  server.close(() => process.exit(0));
+  // An open page holds /api/events open for good, so waiting for every connection to finish would never end.
+  setTimeout(() => process.exit(0), 1000);
+});

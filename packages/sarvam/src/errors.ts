@@ -6,19 +6,26 @@ export class SarvamCallError extends Error {
   readonly status: number | null;
   readonly retryable: boolean;
   readonly telemetry: Telemetry;
+  /** Sarvam's own error code and request ID, for logs and support. Not for the browser. */
+  readonly code: string | null;
+  readonly requestId: string | null;
 
-  constructor(message: string, telemetry: Telemetry, options: { status?: number | null; retryable?: boolean; cause?: unknown } = {}) {
+  constructor(message: string, telemetry: Telemetry, options: { status?: number | null; retryable?: boolean; code?: string | null; requestId?: string | null; cause?: unknown } = {}) {
     super(message, { cause: options.cause });
     this.name = "SarvamCallError";
     this.model = telemetry.model;
     this.status = options.status ?? null;
     this.retryable = options.retryable ?? false;
     this.telemetry = telemetry;
+    this.code = options.code ?? null;
+    this.requestId = options.requestId ?? null;
   }
 }
 
 /** Upstream text is never passed through: it can echo request details. */
-export function describeFailure(status: number | undefined, product: string): { message: string; retryable: boolean } {
+export function describeFailure(status: number | undefined, product: string, code?: string | null): { message: string; retryable: boolean } {
+  // Arrives as a 429, but waiting does not bring the budget back.
+  if (code === "seat_budget_exhausted_error") status = 402;
   switch (status) {
     case 401:
     case 403: return { message: "Sarvam rejected the API key. Check SARVAM_API_KEY in .env.", retryable: false };

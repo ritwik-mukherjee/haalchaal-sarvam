@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import {
-  LANGUAGE_IDS, LANGUAGES, MODELS, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, SLOTS, TRANSLATE_TARGETS,
+  differentPatient, LANGUAGE_IDS, LANGUAGES, MODELS, type PrescriptionScan, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, SLOTS, TRANSLATE_TARGETS,
 } from "@haalchaal/sarvam";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { CallService, describeSarvamFailure, findMedicine, type Log, SILENT, type TurnInput } from "./calls.ts";
@@ -15,16 +16,25 @@ import { THRESHOLDS } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
 import { addDays, istDate } from "./time.ts";
-import type { Dashboard, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
+import { drift } from "./trend.ts";
+import type { AlertEvent, Dashboard, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
 
 const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
 /** The names this computer answers to. The server also listens on 127.0.0.1 only (main.ts). */
 const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_UPLOAD = 15 * 1024 * 1024;
+/** Keeps a quiet connection open through proxies, and finds out when the other end has gone. */
+const PING_MS = 25_000;
+const MAX_ALIASES = 8;
+/** A paper older than this was probably dated wrongly, or misread. Its courses are counted from today. */
+const PAPER_DAYS = 90;
 
 // Every message here is read by a family member, so each is a plain sentence. See `body()` for the field names.
-const text = (max: number) => z.string("Fill this in.").trim().max(max, `Keep this to ${max} characters or fewer.`);
-const required = (max: number) => text(max).min(1, "This can't be left empty.");
+// Everything is kept on one line: these fields end up in prompts, where a line break could pass for a new instruction.
+const oneLine = (s: string) => s.replace(/\s+/g, " ");
+const typed = (max: number) => z.string("Fill this in.").trim().max(max, `Keep this to ${max} characters or fewer.`);
+const text = (max: number) => typed(max).transform(oneLine);
+const required = (max: number) => typed(max).min(1, "This can't be left empty.").transform(oneLine);
 const parentBody = z.object({
   name: required(80), calledAs: required(40), relation: required(40),
   age: z.number("Enter an age in years.").int("Enter a whole number of years.").min(40, "Enter an age of 40 or more.").max(120, "Enter an age of 120 or less."),
@@ -40,18 +50,20 @@ const medicineFields = {
   slots: z.array(z.enum(["morning", "afternoon", "night"], "Choose morning, afternoon or night."), "Choose at least one time of day.").min(1, "Choose at least one time of day.").transform((s) => SLOTS.filter((x) => s.includes(x))),
   food: z.enum(["before_food", "after_food", "any"], "Choose before food, after food or any time."), critical: z.boolean("Say whether this medicine is important."),
 };
+const aliases = z.array(required(80), "Send the other names as a list.").max(MAX_ALIASES, `Keep to ${MAX_ALIASES} other names or fewer.`).transform((names) => [...new Set(names)]);
 
 /** How a field is named to the person who has to fix it. */
 const FIELD: Record<string, string> = {
   name: "Name", calledAs: "What the family calls them", relation: "Relation", age: "Age", city: "City", childName: "Your name", childCity: "Your city",
   childTimezone: "Your time zone", language: "Language", voice: "Voice", callTime: "Call time", conditions: "Health conditions", about: "Things to know",
   contacts: "Emergency contacts", phone: "Phone", dosage: "Dose", purpose: "What it is for", slots: "Time of day", food: "Food", critical: "Important",
-  durationDays: "Number of days", medicines: "Medicines", text: "What was said", resolution: "Answer", target: "Language", sampleId: "Sample",
+  durationDays: "Number of days", medicines: "Medicines", text: "What was said", resolution: "Answer", target: "Language", sampleId: "Sample", aliases: "Also called",
 };
 /** ["contacts", 0, "phone"] reads "Emergency contacts, row 1, Phone". */
 const fieldName = (path: PropertyKey[]) => path.map((part) => (typeof part === "number" ? `row ${part + 1}` : FIELD[String(part)] ?? String(part))).join(", ");
-const medicineBody = z.object(medicineFields);
-const confirmBody = z.object({ medicines: z.array(z.object({ ...medicineFields, durationDays: z.number().int().min(1).max(3650).nullable() })).min(1).max(30) });
+const medicineBody = z.object({ ...medicineFields, aliases: aliases.default([]) });
+const medicinePatch = z.object({ ...medicineFields, aliases }).partial();
+const confirmBody = z.object({ medicines: z.array(z.object({ ...medicineFields, aliases: aliases.default([]), durationDays: z.number().int().min(1).max(3650).nullable() })).min(1).max(30) });
 const turnBody = z.union([
   z.strictObject({ text: required(2000) }).transform((b): TurnInput => ({ kind: "text", text: b.text })),
   z.strictObject({ scenarioLine: z.number().int().min(0) }).transform((b): TurnInput => ({ kind: "scenario", line: b.scenarioLine })),
@@ -80,11 +92,29 @@ function documentType(bytes: Uint8Array): string | null {
   return null;
 }
 
+/** The day a paper was written, if it says so believably; otherwise today. */
+function writtenOn(scan: PrescriptionScan, today: string): string {
+  const date = scan.date ?? "";
+  return /^\d{4}-\d\d-\d\d$/.test(date) && !Number.isNaN(Date.parse(date)) && date <= today && date >= addDays(today, -PAPER_DAYS) ? date : today;
+}
+/**
+ * The last day of a scanned course, or null for one that does not end. "30 days" on a repeat prescription is a refill,
+ * not an end date: an important or ongoing medicine must never silently drop off the schedule.
+ */
+function courseEnd(durationDays: number | null, critical: boolean, existing: Medicine | undefined, written: string): string | null {
+  if (critical || existing?.critical || existing?.endDate === null) return null;
+  // No duration on this document (a strip has none) says nothing about a course that already has an end.
+  return durationDays ? addDays(written, durationDays - 1) : existing?.endDate ?? null;
+}
+/** The scheduled medicine a scanned row is about: by the name on the paper, else by the salt printed on it. */
+const scheduled = (schedule: Medicine[], name: string, genericName = "") => findMedicine(schedule, name) ?? (genericName ? findMedicine(schedule, genericName) : undefined);
+
 export const samplePath = (id: string) => resolve(ROOT, "apps/server/assets/prescriptions", `${id}.png`);
 
 export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = false, log = SILENT }: { db: Db; sarvam: SarvamClient; now?: () => Date; sweepOnBoot?: boolean; log?: Log }) {
   const repo = new Repo(db);
-  const calls = new CallService(repo, sarvam, now, log);
+  const listeners = new Set<(event: AlertEvent) => void>();
+  const calls = new CallService(repo, sarvam, now, log, (event) => { for (const tell of listeners) tell(event); });
   if (sweepOnBoot) void calls.sweep();
   const app = new Hono().basePath("/api");
 
@@ -149,19 +179,22 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const items = repo.doses(parent.id, date);
     const latestCall = repo.latestCall(parent.id);
     const { mood, memory } = repo.dayScores(parent.id, date);
+    const heard = latestCall ? repo.turns(latestCall.id).filter((t) => t.role === "parent") : [];
     return c.json({
       date, parent, checkedInToday: latestCall?.date === date,
       medicines: { taken: items.filter((i) => i.status === "taken").length, total: items.length, items },
       meals: repo.meals(parent.id, date),
       mood, memory,
       openAlerts: repo.openAlerts(parent.id),
+      safety: { turns: heard.length, unchecked: heard.filter((t) => t.triage === null).length, reviewed: latestCall !== null && latestCall.triage !== null },
       latestCall,
     } satisfies Dashboard);
   });
   app.get("/parents/:id/trends", (c) => {
     const parent = repo.parent(c.req.param("id"));
     const days = z.coerce.number().int().min(7).max(90).catch(14).parse(c.req.query("days"));
-    return c.json({ days: repo.trends(parent.id, istDate(now()), days) } satisfies Trends);
+    const trend = repo.trends(parent.id, istDate(now()), days);
+    return c.json({ days: trend, direction: { mood: drift(trend.map((d) => d.mood)), memory: drift(trend.map((d) => d.memory)) } } satisfies Trends);
   });
 
   // Medicines
@@ -173,6 +206,14 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const today = istDate(now());
     if (repo.medicines(parent.id, today).some((m) => m.name.toLowerCase() === input.name.toLowerCase())) throw new HttpError(409, `${input.name} is already on the schedule.`);
     return c.json(repo.addMedicine({ ...input, parentId: parent.id, source: "manual", startDate: today, endDate: null }), 201);
+  });
+  app.patch("/medicines/:id", async (c) => {
+    const medicine = repo.medicine(c.req.param("id"));
+    const changes = Object.fromEntries(Object.entries(await body(c, medicinePatch)).filter(([, value]) => value !== undefined)) as Partial<Medicine>;
+    const next = { ...medicine, ...changes };
+    if (repo.medicines(medicine.parentId, istDate(now())).some((m) => m.id !== next.id && m.name.toLowerCase() === next.name.toLowerCase())) throw new HttpError(409, `${next.name} is already on the schedule.`);
+    // Newly marked important: it must not drop off the schedule when an old course ends.
+    return c.json(repo.updateMedicine(changes.critical ? { ...next, endDate: null } : next));
   });
   app.delete("/medicines/:id", (c) => {
     repo.removeMedicine(c.req.param("id"));
@@ -211,6 +252,22 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     return c.json(repo.resolveAlert(c.req.param("id"), resolution, now().toISOString()));
   });
 
+  /** Tells an open page about a new or stronger alert at once. It carries the title and no other health detail. */
+  app.get("/events", (c) => streamSSE(c, async (stream) => {
+    const tell = (event: AlertEvent) => void stream.writeSSE({ event: "alert", data: JSON.stringify(event) });
+    const ping = () => void stream.writeSSE({ event: "ping", data: "" });
+    const gone = new Promise<void>((done) => stream.onAbort(done));
+    listeners.add(tell);
+    const timer = setInterval(ping, PING_MS);
+    ping(); // opens the connection straight away
+    try {
+      await gone;
+    } finally {
+      clearInterval(timer);
+      listeners.delete(tell);
+    }
+  }));
+
   // Memories
 
   app.get("/parents/:id/memories", (c) => c.json(repo.memories(repo.parent(c.req.param("id")).id)));
@@ -247,7 +304,7 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
       const upload = (await c.req.formData().catch(() => null))?.get("file");
       if (!(upload instanceof File)) throw new HttpError(400, "Choose a photo or PDF first.");
       file = new Uint8Array(await upload.arrayBuffer());
-      filename = upload.name;
+      filename = basename(upload.name).slice(0, 120);
     } else {
       sampleId = (await body(c, z.object({ sampleId: z.enum(SAMPLES) }))).sampleId;
       file = new Uint8Array(await readFile(samplePath(sampleId)));
@@ -257,29 +314,39 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     if (!mimeType) throw new HttpError(415, "Use a PDF, PNG, JPEG or TIFF file.");
     const { data, telemetry } = await sarvam.scanPrescription({ file, filename, mimeType, ...(sampleId ? { sampleId } : {}) });
     const id = repo.addPrescription(parent.id, filename, data, telemetry, now().toISOString());
-    return c.json({ id, scan: data, telemetry } satisfies PrescriptionResult);
+    const today = istDate(now());
+    const schedule = repo.medicines(parent.id, today);
+    const matches = data.medicines.map((m) => scheduled(schedule, m.name, m.genericName) ?? null);
+    const ended = data.medicines.map((m, i) => {
+      const end = m.durationDays ? courseEnd(m.durationDays, false, matches[i] ?? undefined, writtenOn(data, today)) : null;
+      return end !== null && end < today ? end : null;
+    });
+    return c.json({ id, scan: data, telemetry, patientMismatch: differentPatient(data.patient, parent.name), matches, ended } satisfies PrescriptionResult);
   });
   app.post("/prescriptions/:id/confirm", async (c) => {
     const id = c.req.param("id");
-    const { parentId, status } = repo.prescription(id);
+    const { parentId, status, scan } = repo.prescription(id);
     if (status === "confirmed") throw new HttpError(409, "This prescription has already been added.");
     const { medicines } = await body(c, confirmBody);
     const today = istDate(now());
-    const added: Medicine[] = [], updated: Medicine[] = [];
+    const added: Medicine[] = [], updated: Medicine[] = [], skipped: string[] = [];
+    const written = writtenOn(scan, today);
     repo.atomically(() => {
       for (const { durationDays, ...m } of medicines) {
-        const existing = findMedicine(repo.medicines(parentId, today), m.name);
-        // "30 days" on a repeat prescription is a refill, not an end date. An important or
-        // ongoing medicine must never silently drop off the schedule.
-        const ongoing = m.critical || existing?.endDate === null;
-        // No duration on this document (a strip has none) says nothing about a course that already has an end.
-        const endDate = ongoing ? null : durationDays ? addDays(today, durationDays - 1) : existing?.endDate ?? null;
-        if (existing) updated.push(repo.updateMedicine({ ...existing, ...m, name: existing.name, source: "vision", endDate }));
-        else added.push(repo.addMedicine({ ...m, parentId, source: "vision", startDate: today, endDate }));
+        const existing = scheduled(repo.medicines(parentId, today), m.name, scan.medicines.find((r) => r.name === m.name)?.genericName);
+        const endDate = courseEnd(durationDays, m.critical, existing, written);
+        if (endDate !== null && endDate < today) { skipped.push(m.name); continue; } // the course is already over
+        if (!existing) { added.push(repo.addMedicine({ ...m, parentId, source: "vision", startDate: today, endDate })); continue; }
+        // A paper can add to what the family knows, never take away: most do not say what a medicine is for, or that it matters.
+        updated.push(repo.updateMedicine({
+          ...existing, ...m, name: existing.name, source: "vision", endDate,
+          critical: m.critical || existing.critical, purpose: m.purpose || existing.purpose, dosage: m.dosage || existing.dosage,
+          aliases: [...new Set([...existing.aliases, ...m.aliases])].slice(0, MAX_ALIASES),
+        }));
       }
       repo.confirmPrescription(id);
     });
-    return c.json({ added, updated });
+    return c.json({ added, updated, skipped });
   });
 
   app.post("/reset", (c) => {
