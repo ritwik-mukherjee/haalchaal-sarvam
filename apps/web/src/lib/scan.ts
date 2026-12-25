@@ -56,3 +56,7 @@ export function effect(r: Row, today: string): string {
 }
 
 export const MAX_FILE = 15 * 1024 * 1024;
+
+/** Names typed with commas between them, each once. The server keeps at most eight, of 80 letters each. */
+export const aliasList = (typed: string): string[] =>
+  [...new Set(typed.split(/[,\n]/).map((name) => name.replace(/\s+/g, " ").trim().slice(0, 80)).filter(Boolean))].slice(0, 8);

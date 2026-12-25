@@ -1,13 +1,19 @@
 @import "tailwindcss";
 
+/* A laptop whose window leaves little height, 1280 by 720 for one. */
+@custom-variant short (@media (width >= 80rem) and (height < 50rem));
+
 @theme {
-  --font-display: "Tiro Devanagari Hindi", "Anek Tamil Variable", "Anek Bangla Variable", "Anek Telugu Variable", "Anek Kannada Variable", "Anek Gujarati Variable", "Anek Gurmukhi Variable", "Anek Malayalam Variable", "Anek Odia Variable", Georgia, serif;
+  /* Tiro has no Gujarati, Malayalam or Odia, so those three use Anek here too. */
+  --font-display: "Tiro Devanagari Hindi", "Tiro Tamil", "Tiro Bangla", "Tiro Telugu", "Tiro Kannada", "Tiro Gurmukhi", "Anek Gujarati Variable", "Anek Malayalam Variable", "Anek Odia Variable", Georgia, serif;
   --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Tamil Variable", "Anek Bangla Variable", "Anek Telugu Variable", "Anek Kannada Variable", "Anek Gujarati Variable", "Anek Gurmukhi Variable", "Anek Malayalam Variable", "Anek Odia Variable", "Noto Sans", system-ui, sans-serif;
 
   --color-sand: #f4ead9;
   --color-paper: #fffaf0;
   --color-shell: #ebdcc3;
   --color-line: #dfcfb4;
+  /* The edge of anything you can type in or press: at least 3 to 1 on paper, sand and white. */
+  --color-edge: #877657;
   --color-ink: #1f2f29;
   --color-soft: #55635b;
   --color-forest: #22473a;
@@ -31,29 +37,64 @@
 }
 
 @layer base {
-  html { background: var(--color-sand); color: var(--color-ink); font-size: 17px; }
+  html {
+    background: var(--color-sand); color: var(--color-ink); font-size: 106.25%;
+    /* Keeps what has the focus clear of the bar along the bottom of a phone. */
+    scroll-padding: 1rem 0 6.5rem;
+  }
+  @media (min-width: 64rem) { html { scroll-padding-bottom: 6rem; } }
   body { font-family: var(--font-sans); line-height: 1.5; -webkit-font-smoothing: antialiased; }
-  h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+  h1, h2, h3 { font-family: var(--font-display); line-height: 1.25; text-wrap: balance; }
+  /* Marathi has its own forms of some letters, and Bengali and Punjabi share a full stop with Hindi. */
+  :lang(mr) { --font-display: "Tiro Devanagari Marathi", Georgia, serif; }
+  :lang(bn) { --font-display: "Tiro Bangla", Georgia, serif; }
+  :lang(pa) { --font-display: "Tiro Gurmukhi", Georgia, serif; }
+  :lang(ta) { --font-display: "Tiro Tamil", Georgia, serif; }
+  :lang(te) { --font-display: "Tiro Telugu", Georgia, serif; }
+  :lang(kn) { --font-display: "Tiro Kannada", Georgia, serif; }
+  :is(:lang(ur), :lang(ks), :lang(sd)) { --font-display: "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif; }
   button, select { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--color-saffron); outline-offset: 2px; border-radius: 4px; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; border-radius: 4px; }
+  :where(.bg-forest, .bg-critical, .on-dark) :focus-visible { outline-color: var(--color-saffron); }
   ::selection { background: var(--color-saffron); color: var(--color-ink); }
 }
 
 @layer components {
   .field {
-    @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-ink placeholder:text-soft/70;
+    @apply min-h-11 w-full rounded-lg border border-edge bg-white px-3 py-2 text-ink placeholder:text-soft;
+  }
+  /* A choice drawn as a button, around a hidden radio or checkbox. */
+  .chip {
+    @apply flex min-h-11 cursor-pointer items-center rounded-lg border border-edge bg-white px-3 text-ink hover:border-ink;
+  }
+  .chip:has(:checked) { @apply border-forest bg-forest text-white; }
+  .chip:has(:focus-visible), .drop:has(:focus-visible) { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+  @media (forced-colors: active) {
+    .chip:has(:checked) { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+    .chip:has(:checked) * { color: HighlightText; }
   }
   .field:disabled { opacity: 0.55; cursor: not-allowed; }
   /* Room for marks stacked above and below the letters. Tailwind's text sizes read --tw-leading. */
   .native { --tw-leading: 1.7; line-height: 1.7; }
+  :has(> .native.font-display) { text-wrap: pretty; }
 }
 
 @keyframes kolam-draw { to { stroke-dashoffset: -1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .kolam-moving { animation: kolam-draw 9s linear infinite; }
 .rise { animation: rise 260ms ease-out; }
+/* One unbroken line that joins up with itself. */
+@keyframes kolam-join { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.kolam-joining { stroke-dasharray: 1; animation: kolam-join 2.2s cubic-bezier(0.45, 0, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .kolam-moving, .rise { animation: none; }
+  .kolam-moving, .kolam-joining, .rise { animation: none; }
   * { transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+
+/* The page for the doctor: one sheet of A4, black on white. */
+@page { size: A4; margin: 12mm 13mm; }
+@media print {
+  html { background: #fff; font-size: 9.6pt; }
+  body { color: #000; }
 }

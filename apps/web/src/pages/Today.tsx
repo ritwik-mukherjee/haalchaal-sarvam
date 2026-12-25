@@ -1,24 +1,26 @@
 import { LANGUAGES } from "@haalchaal/sarvam/languages";
-import type { AlertUrgency, Triage } from "@haalchaal/sarvam/types";
-import type { Dashboard, DoseItem } from "@haalchaal/server/types";
-import { Check, Minus, Phone, X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { Triage } from "@haalchaal/sarvam/types";
+import type { Dashboard, DoseItem, StoredAlert } from "@haalchaal/server/types";
+import { Check, Minus, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useDashboard } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
-import { Kolam } from "../components/Kolam.tsx";
+import { Asks, BeforeYouCall } from "../components/BeforeYouCall.tsx";
+import { CriticalHero, Hero, Thanks } from "../components/Hero.tsx";
+import { LiveStrip } from "../components/LiveStrip.tsx";
+import { Messages } from "../components/Messages.tsx";
 import { useParent } from "../components/Shell.tsx";
-import { buttonClass, Card, Loaded, Native, Notice } from "../components/ui.tsx";
-import { capital, cx, day, FOOD_LABEL, INDIA, percent, SLOT_LABEL, time } from "../lib/format.ts";
-import { headline, safetyNote } from "../lib/today.ts";
-import { useNow } from "../lib/useNow.ts";
+import { buttonClass, Loaded, Native, Notice } from "../components/ui.tsx";
+import { YourCalls } from "../components/YourCalls.tsx";
+import { cx, day, FOOD_LABEL, INDIA, percent, SLOT_LABEL, time } from "../lib/format.ts";
+import { langOf } from "../lib/script.ts";
+import { safetyNote, toneOf, verdict, VERDICT_LOOK } from "../lib/today.ts";
+import { useSound } from "../lib/useSound.ts";
 
-const URGENCY_TEXT: Record<AlertUrgency, string> = {
-  none: "nothing needs attention", daily_digest: "worth a mention", notify_soon: "tell the family soon", call_immediately: "call immediately",
-};
-function PrismBadge({ triage }: { triage: Triage }) {
-  const [top, p] = (Object.entries(triage.childAlertUrgency) as [AlertUrgency, number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
-  return <span className="inline-block rounded-full bg-shell px-3 py-1 text-sm">Sarvam Prism is <strong>{percent(p)}</strong> sure: {URGENCY_TEXT[top]}</span>;
+function PrismBadge({ triage, simulated }: { triage: Triage; simulated: boolean }) {
+  const { urgency, p, text } = verdict(triage);
+  return <span className={cx("inline-block rounded-full px-3 py-1 text-sm", VERDICT_LOOK[urgency])}>Prism's review: {text.toLowerCase()}, <strong>{percent(p)}</strong> sure{simulated && ", simulated"}</span>;
 }
 
 const STATUS = {
@@ -37,13 +39,14 @@ function Dose({ dose }: { dose: DoseItem }) {
   );
 }
 
-const Tile = ({ label, value, note }: { label: string; value: ReactNode; note: string }) => (
-  <div className="bg-paper px-5 py-4">
-    <dt className="text-soft">{label}</dt>
-    <dd><span className="font-display text-2xl leading-tight sm:text-3xl">{value}</span><span className="mt-0.5 block text-sm text-soft">{note}</span></dd>
+/** One line of the day. The dot is only ever a second way of saying what the words say. */
+const Fact = ({ label, value, note, dot }: { label: string; value: ReactNode; note: string; dot: string }) => (
+  <div className="min-w-0 py-4 sm:px-5 sm:first:pl-0 sm:last:pr-0">
+    <dt className="flex items-center gap-2 text-soft"><span className={cx("size-2.5 rounded-full", dot)} aria-hidden />{label}</dt>
+    <dd><span className="font-display text-2xl leading-tight">{value}</span><span className="mt-0.5 block text-sm text-soft">{note}</span></dd>
   </div>
 );
-const outOf = (score: number, of: number) => <>{score}<span className="text-lg text-soft"> of {of}</span></>;
+const DOT = { good: "bg-medicine", low: "bg-saffron", bad: "bg-critical", unknown: "border border-edge" } as const;
 
 export function Today() {
   const { parent } = useParent();
@@ -52,66 +55,81 @@ export function Today() {
 
 function TodayView({ d }: { d: Dashboard }) {
   const { parent, latestCall: call } = d;
-  const now = useNow();
+  const sound = useSound();
+  /** The alert the family has just dealt with, thanked for until they leave the page or undo it. */
+  const [answered, setAnswered] = useState<StoredAlert | null>(null);
+  const tone = toneOf(d.openAlerts);
+  const urgent = tone === "critical" ? d.openAlerts.find((a) => a.severity === "critical")! : null;
+  const others = d.openAlerts.filter((a) => a !== urgent);
   const unchecked = call && safetyNote(d.safety, parent.calledAs);
-  const eaten = d.meals.filter((m) => m.eaten);
-  const skipped = d.meals.filter((m) => !m.eaten);
-  const recall = d.memory?.score ?? null;
   return (
     <>
-      <section className="relative overflow-hidden rounded-3xl bg-forest px-6 py-8 text-white sm:px-10 sm:py-10">
-        <Kolam columns={4} rows={7} className="absolute -top-10 -right-24 h-[30rem] text-white/12 max-lg:hidden" weight={0.12} />
-        <div className="relative max-w-[36rem]">
-          <p className="text-white/80">{time(now)} in {parent.city}, {time(now, parent.childTimezone)} in {parent.childCity}</p>
-          <h1 className="mt-2 text-4xl sm:text-5xl">{headline(d)}</h1>
-          <p className="mt-4 text-lg leading-relaxed text-white/90">
-            {call ? (d.checkedInToday ? call.extraction.summary : `Last call, ${day(call.date)}: ${call.extraction.summary}`) : `Start a first call to see how ${parent.calledAs} is doing.`}
-          </p>
-          <Link to="/call" className="mt-7 inline-flex items-center gap-2.5 rounded-full bg-saffron px-7 py-3.5 text-lg font-semibold text-ink transition-colors hover:bg-[#f0b452]">
-            <Phone className="size-5" aria-hidden />Start live check-in call
-          </Link>
-        </div>
-      </section>
+      <LiveStrip parent={parent} />
+      {answered && !urgent && <Thanks key={answered.id} d={d} alert={answered} onUndo={() => setAnswered(null)} />}
+      {urgent ? <CriticalHero d={d} alert={urgent} onAnswer={setAnswered} /> : <Hero d={d} tone={tone === "critical" ? "attention" : tone} />}
       {unchecked && <div className="mt-5"><Notice tone="note">{unchecked}</Notice></div>}
-
-      <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4">
-        <Tile label="Medicines" value={d.medicines.total ? <>{d.medicines.taken}<span className="text-lg text-soft"> of {d.medicines.total}</span></> : "None"} note={d.medicines.total ? "taken today" : "on the schedule"} />
-        <Tile label="Meals" value={eaten.length ? eaten.map((m) => capital(m.meal)).join(", ").replace(/, ([^,]*)$/, " and $1") : skipped.length ? "Skipped" : "Not known"}
-          note={skipped.length ? `${skipped.map((m) => capital(m.meal)).join(", ")} skipped` : eaten.length ? "eaten so far" : "ask on the next call"} />
-        <Tile label="Mood" value={d.mood ? outOf(d.mood.score, 5) : "Not known"} note={d.mood?.label || "from the next call"} />
-        <Tile label="Memory" value={recall === null ? "Not known" : recall >= 4 ? "Steady" : recall >= 3 ? "Small slips" : "Watch"} note={recall === null ? "from the next call" : d.memory!.cues[0] ?? `recall ${recall} of 5`} />
-      </dl>
-
-      {d.openAlerts.length > 0 && (
-        <section className="mt-9">
-          <h2 className="mb-3 text-2xl">Alerts</h2>
-          <div className="grid gap-4 xl:grid-cols-2">{d.openAlerts.map((a) => <AlertCard key={a.id} alert={a} parent={parent} />)}</div>
+      {others.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-3 text-3xl">{urgent ? "Also open" : "Worth a look"}</h2>
+          <div className={cx("grid items-start gap-4", others.length > 1 && "xl:grid-cols-2")}>{others.map((a) => <AlertCard key={a.id} alert={a} parent={parent} onAnswer={setAnswered} />)}</div>
         </section>
       )}
 
-      <div className="mt-9 grid items-start gap-5 lg:grid-cols-[1fr_1.1fr]">
-        <Card>
-          <h2 className="text-2xl">Today's medicines</h2>
-          {d.medicines.items.length
-            ? <ul className="mt-2 divide-y divide-line">{d.medicines.items.map((i) => <Dose key={i.medicineId + i.slot} dose={i} />)}</ul>
-            : <p className="mt-2 mb-3 text-soft">No medicines on the schedule yet.</p>}
+      <div className={cx("mt-10 grid items-start gap-x-10 gap-y-8", d.talkingPoints.length > 0 && "xl:grid-cols-[1fr_20rem]")}>
+        <BeforeYouCall points={d.talkingPoints} parent={parent} sound={sound} />
+        <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-1">
+          <Asks asks={d.openAsks} parent={parent} />
+          <YourCalls family={d.family} parent={parent} />
+        </div>
+      </div>
+
+      <div className="mt-12"><Messages messages={d.messages} parent={parent} sound={sound} /></div>
+      <TheDay d={d} />
+    </>
+  );
+}
+
+function TheDay({ d }: { d: Dashboard }) {
+  const { latestCall: call, medicines } = d;
+  const eaten = d.meals.filter((m) => m.eaten), skipped = d.meals.filter((m) => !m.eaten);
+  const names = (list: typeof eaten) => list.map((m) => m.meal).join(", ").replace(/, ([^,]*)$/, " and $1");
+  const missed = medicines.items.filter((i) => i.status === "missed");
+  const recall = d.memory?.score ?? null;
+  return (
+    <section className="mt-12">
+      <h2 className="text-3xl">How the day is going</h2>
+      <dl className="mt-3 grid grid-cols-2 gap-x-5 border-y border-line sm:divide-x sm:divide-line lg:grid-cols-4 lg:gap-x-0">
+        <Fact label="Medicines" value={medicines.total ? `${medicines.taken} of ${medicines.total}` : "None"} note={!medicines.total ? "on the schedule" : missed.length ? `${missed.map((m) => m.name).join(", ")} missed` : "taken so far"}
+          dot={missed.some((m) => m.critical) ? DOT.bad : missed.length ? DOT.low : medicines.taken ? DOT.good : DOT.unknown} />
+        <Fact label="Meals" value={d.meals.length ? `${eaten.length} of ${d.meals.length}` : "Not known"} note={skipped.length ? `${names(skipped)} skipped` : eaten.length ? `${names(eaten)} eaten` : "ask on the next call"}
+          dot={skipped.length ? DOT.low : eaten.length ? DOT.good : DOT.unknown} />
+        <Fact label="Mood" value={d.mood ? `${d.mood.score} of 5` : "Not known"} note={d.mood?.label || "from the next check-in"} dot={!d.mood ? DOT.unknown : d.mood.score < 3 ? DOT.low : DOT.good} />
+        <Fact label="Memory" value={recall === null ? "Not known" : recall >= 4 ? "Steady" : recall >= 3 ? "Small slips" : "Keep an eye"} note={recall === null ? "from the next check-in" : d.memory!.cues[0] ?? `recall ${recall} of 5`}
+          dot={recall === null ? DOT.unknown : recall >= 3 ? DOT.good : DOT.low} />
+      </dl>
+      <div className="mt-7 grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
+        <div>
+          <h3 className="text-2xl">Today's medicines</h3>
+          {medicines.items.length
+            ? <ul className="mt-1 divide-y divide-line">{medicines.items.map((i) => <Dose key={i.medicineId + i.slot} dose={i} />)}</ul>
+            : <p className="mt-2 text-soft">No medicines on the schedule yet.</p>}
           <Link to="/medicines" className={buttonClass("quiet")}>Change the schedule</Link>
-        </Card>
+        </div>
         {call && (
-          <Card>
-            <h2 className="text-2xl">Latest call</h2>
-            <p className="mt-1 text-soft">{day(call.date, { weekday: "long", day: "numeric", month: "long" })}, {time(call.endedAt, INDIA)}, in {LANGUAGES[call.language].label}{call.simulated && ". Simulated"}</p>
+          <div>
+            <h3 className="text-2xl">Latest check-in</h3>
+            <p className="mt-1 text-soft">{day(call.date, { weekday: "long", day: "numeric", month: "long" })}, {time(call.endedAt, INDIA)}, in {LANGUAGES[call.language].label}</p>
             {call.highlights.map((h) => (
               <blockquote key={h.original} className="mt-4 border-l-3 border-terracotta pl-4">
-                <Native lang={LANGUAGES[call.language].code} className="font-display text-xl leading-relaxed">“{h.original}”</Native>
-                {h.english && <p className="mt-1 text-soft">{h.english}</p>}
+                <p><Native lang={langOf(h.original, call.language)} className="font-display text-xl">“{h.original}”</Native></p>
+                {h.english && <p className="mt-0.5 text-soft">{h.english}</p>}
               </blockquote>
             ))}
-            {!d.checkedInToday || <p className="mt-4 text-soft">{eaten.map((m) => m.detail && `${capital(m.meal)}: ${m.detail}`).filter(Boolean).join(". ")}</p>}
-            <p className="mt-4">{call.triage ? <PrismBadge triage={call.triage} /> : <span className="inline-block rounded-full bg-saffron-wash px-3 py-1 text-sm font-semibold">Not checked by Prism</span>}</p>
-          </Card>
+            <p className="mt-4">{call.triage ? <PrismBadge triage={call.triage} simulated={call.simulated} /> : <span className="inline-block rounded-full bg-saffron-wash px-3 py-1 text-sm font-semibold">Not checked by Prism</span>}</p>
+            <Link to="/trends" className={cx(buttonClass("quiet"), "mt-2")}>See the last two weeks</Link>
+          </div>
         )}
       </div>
-    </>
+    </section>
   );
 }

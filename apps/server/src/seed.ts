@@ -29,6 +29,7 @@ interface SeedDay {
   highlight?: { original: string; english: string };
   /** Aches and symptoms they spoke of. */
   complaints?: string[];
+  sleep?: "poor";
   /** What Prism made of the day, where it was not calm. policy.ts turns this into the sample alerts. */
   triage?: Triage;
   /** What the family sees on that day's alert, which quotes the highlight. */
@@ -73,7 +74,7 @@ const RAGHAVAN_MEDICINES: SeedMedicine[] = [
 const SUNITA_DAYS: SeedDay[] = [
   { mood: 3.8, moodLabel: "Settled", memory: 4.5, meals: [["breakfast", "Poha"], ["lunch", "Dal, rice and bhindi"]], summary: "An easy, ordinary day. She walked to the garden with Kulkarni Kaku and grumbled fondly about the new watchman." },
   { mood: 4.0, moodLabel: "Cheerful", memory: 4.6, dinner: "Khichdi", meals: [["breakfast", "Upma"], ["lunch", "Jowar bhakri and pithla"]], summary: "In good spirits. She has started knitting something new and will not say who it is for." },
-  { mood: 3.6, moodLabel: "A little tired", memory: 4.4, dinner: "Dudh-bhakri", missed: ["sunita-shelcal"], meals: [["breakfast", "Toast and tea"], ["lunch", "Curd rice"]], complaints: ["Slept badly because of noise next door"], summary: "She slept badly because of a wedding band next door, and forgot her calcium tablet after lunch." },
+  { mood: 3.6, moodLabel: "A little tired", memory: 4.4, dinner: "Dudh-bhakri", missed: ["sunita-shelcal"], meals: [["breakfast", "Toast and tea"], ["lunch", "Curd rice"]], sleep: "poor", summary: "She slept badly because of a wedding band next door, and forgot her calcium tablet after lunch." },
   { mood: 4.1, moodLabel: "Cheerful", memory: 4.5, dinner: "Varan bhaat", meals: [["breakfast", "Idli"], ["lunch", "Varan bhaat"]], summary: "Laughed a lot about the neighbour's parrot, which has learnt to copy the pressure cooker." },
   { mood: 4.3, moodLabel: "Nostalgic", memory: 4.8, dinner: "Thalipeeth", meals: [["breakfast", "Poha"], ["lunch", "Puran poli"]], summary: "She made puran poli and told the whole story of how her mother taught her, step by step." },
   {
@@ -300,7 +301,7 @@ function insertHistory(db: Db, now: Date, parent: SeedParent): void {
       memoryScore: day.memory, memoryCues: day.cues ?? [],
       summary: [day.summary, parent.visits?.[date]].filter(Boolean).join(" "),
       highlights: day.highlight ? [day.highlight.original] : [],
-      complaints: day.complaints ?? [],
+      complaints: day.complaints ?? [], ...(day.sleep ? { sleep: day.sleep } : {}),
       story: memories.find((m) => m.dayIndex === index)?.story ?? null,
       talkingPoints: (day.talkingPoints ?? []).map((p) => ({ ...p, opener: p.opener?.original ?? "" })),
       asks: day.ask ? [{ what: day.ask.what, who: day.ask.who, quote: day.ask.quote.original }] : [],

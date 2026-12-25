@@ -1,11 +1,14 @@
 import type { LanguageId } from "@haalchaal/sarvam/languages";
 import type { TrendDay } from "@haalchaal/server/types";
+import { Phone } from "lucide-react";
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useAlerts, useTrends } from "../api.ts";
+import { Link } from "react-router";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useAlerts, useDashboard, useTrends } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
 import { useParent } from "../components/Shell.tsx";
-import { Button, Card, Loaded, Native, PageTitle } from "../components/ui.tsx";
+import { Button, buttonClass, Card, Loaded, Native, PageTitle } from "../components/ui.tsx";
+import { moodEffectCaveat, moodEffectText } from "../lib/family.ts";
 import { cx, day } from "../lib/format.ts";
 import { langOf } from "../lib/script.ts";
 import { directionText, dosesText, mealsText } from "../lib/trends.ts";
@@ -19,6 +22,7 @@ const AXIS = { tick: { fill: "#55635b", fontSize: 13 }, tickLine: false, axisLin
 export function Trends() {
   const { parent } = useParent();
   const [table, setTable] = useState(false);
+  const effect = useDashboard(parent.id).data?.family.moodEffect ?? null;
   return (
     <>
       <PageTitle title="The last 14 days">One low day is ordinary. Look for a line that keeps going the same way.</PageTitle>
@@ -29,11 +33,11 @@ export function Trends() {
           const memory = average(days.map((d) => d.memory));
           return (
             <>
-              <div className="mb-3 flex justify-end"><Button kind="quiet" onClick={() => setTable(!table)}>{table ? "Show as charts" : "Show as a table"}</Button></div>
+              <div className="mb-3 flex flex-wrap justify-between gap-x-5"><Link to="/doctor" className={buttonClass("quiet")}>Take this to the doctor</Link><Button kind="quiet" onClick={() => setTable(!table)}>{table ? "Show as charts" : "Show as a table"}</Button></div>
               {table ? <DataTable days={days} /> : (
                 <div className="grid gap-5 lg:grid-cols-2">
-                  <ChartCard className="lg:col-span-2" title="Medicines taken" note={adherence === null ? "No reports yet" : `${Math.round(adherence)}% on average`}>
-                    <BarChart data={days} margin={{ top: 8, right: 4, left: 0 }}>
+                  <ChartCard className="lg:col-span-2" title="Medicines taken" note={adherence === null ? "No reports yet" : `${Math.round(adherence)}% on average`} direction={days.some((d) => d.missed) ? "A day with a missed dose is in terracotta." : ""}>
+                    <BarChart accessibilityLayer={false} data={days.map((d) => ({ ...d, fill: d.missed ? "var(--color-mood)" : "var(--color-medicine)" }))} margin={{ top: 8, right: 4, left: 0 }}>
                       <CartesianGrid vertical={false} stroke="#ebdcc3" />
                       <XAxis dataKey="date" tickFormatter={(d: string) => day(d)} minTickGap={28} {...AXIS} />
                       <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(v: number) => `${v}%`} width={48} {...AXIS} />
@@ -41,7 +45,7 @@ export function Trends() {
                       <Bar dataKey="adherence" fill="var(--color-medicine)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ChartCard>
-                  <ScoreChart days={days} field="mood" color="var(--color-mood)" title="Mood" note={mood === null ? "No scores yet" : `${mood.toFixed(1)} of 5 on average`} direction={directionText(direction.mood)} />
+                  <ScoreChart days={days} field="mood" color="var(--color-mood)" title="Mood" calls effect={effect && <><p>{moodEffectText(effect, parent.calledAs)}</p><p className="text-sm text-soft">{moodEffectCaveat(effect.days)}</p></>} note={mood === null ? "No scores yet" : `${mood.toFixed(1)} of 5 on average`} direction={directionText(direction.mood)} />
                   <ScoreChart days={days} field="memory" color="var(--color-memory)" title="Memory recall" note={memory === null ? "No scores yet" : `${memory.toFixed(1)} of 5 on average`} direction={directionText(direction.memory)} />
                 </div>
               )}
@@ -56,7 +60,7 @@ export function Trends() {
   );
 }
 
-function ChartCard({ title, note, direction, className, children }: { title: string; note: string; direction?: string; className?: string; children: React.ReactElement }) {
+function ChartCard({ title, note, direction, className, footer, children }: { title: string; note: string; direction?: string; footer?: React.ReactNode; className?: string; children: React.ReactElement }) {
   return (
     <Card className={cx("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h2 className="text-2xl">{title}</h2><p className="text-soft">{note}</p></div>
@@ -64,33 +68,47 @@ function ChartCard({ title, note, direction, className, children }: { title: str
       <div className="mt-4 h-52" role="img" aria-label={`${title}, last 14 days. ${note}. ${direction ?? ""} A table version is available above.`}>
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 400, height: 208 }}>{children}</ResponsiveContainer>
       </div>
+      {footer}
     </Card>
   );
 }
 
-function ScoreChart({ days, field, color, title, note, direction }: { direction: string; days: TrendDay[]; field: "mood" | "memory"; color: string; title: string; note: string }) {
+function ScoreChart({ days, field, color, title, note, direction, calls = false, effect }: { /** Marks the days on which the family really spoke. */ calls?: boolean; effect?: React.ReactNode; direction: string; days: TrendDay[]; field: "mood" | "memory"; color: string; title: string; note: string }) {
   const last = days.findLastIndex((d) => d[field] !== null);
+  const spoke = calls ? days.filter((d) => d.familyCall) : [];
   return (
-    <ChartCard title={title} note={note} direction={direction}>
-      <LineChart data={days} margin={{ top: 14, right: 30, left: 0 }}>
+    <ChartCard title={title} note={note} direction={direction} footer={spoke.length > 0 && (
+      <div className="mt-3">
+        <p className="flex items-start gap-2 text-sm"><Phone className="mt-0.5 size-4 shrink-0 fill-terracotta text-terracotta" aria-hidden />A day you or the family spoke: {spoke.map((d) => day(d.date)).join(", ")}</p>
+        {effect && <div className="mt-3 border-t border-line pt-3">{effect}</div>}
+      </div>
+    )}>
+      <LineChart accessibilityLayer={false} data={days} margin={{ top: 26, right: 30, left: 0 }}>
         <CartesianGrid vertical={false} stroke="#ebdcc3" />
         <XAxis dataKey="date" tickFormatter={(d: string) => day(d)} minTickGap={28} {...AXIS} />
         <YAxis domain={[1, 5]} ticks={[1, 3, 5]} width={28} {...AXIS} />
-        <Tooltip cursor={{ stroke: "#55635b", strokeWidth: 1 }} content={<Tip render={(d) => (d[field] === null ? "No score" : `${d[field]} of 5`)} />} />
+        {spoke.map((d) => <ReferenceLine key={d.date} x={d.date} stroke="var(--color-terracotta)" strokeOpacity={0.45} strokeDasharray="2 4" label={<CallMark />} />)}
+        <Tooltip cursor={{ stroke: "#55635b", strokeWidth: 1 }} content={<Tip render={(d) => (d[field] === null ? "No score" : `${d[field]!.toFixed(1)} of 5${calls && d.familyCall ? ", and the family spoke" : ""}`)} />} />
         <Line dataKey={field} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" isAnimationActive={false}
           activeDot={{ r: 5, stroke: "#fffaf0", strokeWidth: 2, fill: color }}
           dot={({ cx: x, cy: y, index }: { cx?: number; cy?: number; index?: number }) => (index === last && x !== undefined && y !== undefined
-            ? <g key="last"><circle cx={x} cy={y} r={5} fill={color} stroke="#fffaf0" strokeWidth={2} /><text x={x + 9} y={y + 5} fill="#1f2f29" fontSize={14} fontWeight={600}>{days[last]![field]}</text></g>
+            ? <g key="last"><circle cx={x} cy={y} r={5} fill={color} stroke="#fffaf0" strokeWidth={2} /><text x={x + 9} y={y + 5} fill="#1f2f29" fontSize={14} fontWeight={600}>{days[last]![field]!.toFixed(1)}</text></g>
             : <g key={index} />)} />
       </LineChart>
     </ChartCard>
   );
 }
 
+/** A small receiver above the chart, over the day of a real call. Recharts passes the box of the line it labels. */
+function CallMark({ viewBox }: { viewBox?: { x?: number; y?: number } }) {
+  if (viewBox?.x === undefined || viewBox.y === undefined) return null;
+  return <Phone x={viewBox.x - 7} y={viewBox.y - 19} width={14} height={14} fill="var(--color-terracotta)" color="var(--color-terracotta)" aria-hidden />;
+}
+
 function Tip({ active, payload, render }: { active?: boolean; payload?: readonly { payload: TrendDay }[]; render: (d: TrendDay) => string }) {
   const d = payload?.[0]?.payload;
   if (!active || !d) return null;
-  return <div className="rounded-lg border border-line bg-white px-3 py-2 shadow-md"><strong className="font-semibold">{render(d)}</strong><br /><span className="text-sm text-soft">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}</span></div>;
+  return <div className="max-w-64 rounded-lg border border-line bg-white px-3 py-2 shadow-md"><strong className="font-semibold">{render(d)}</strong><br /><span className="text-sm text-soft">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}</span>{d.label && <span className="block text-sm">{d.label}</span>}</div>;
 }
 
 function DataTable({ days }: { days: TrendDay[] }) {
@@ -98,12 +116,12 @@ function DataTable({ days }: { days: TrendDay[] }) {
     <Card className="overflow-x-auto">
       <table className="w-full text-left tabular-nums">
         <caption className="sr-only">Medicines, mood and recall by day</caption>
-        <thead><tr className="border-b border-line text-soft">{["Day", "Medicines taken", "Mood", "Recall"].map((h) => <th key={h} scope="col" className="py-2 pr-4 font-normal">{h}</th>)}</tr></thead>
+        <thead><tr className="border-b border-line text-soft">{["Day", "Medicines taken", "Mood", "Recall", "Family call", "What happened"].map((h) => <th key={h} scope="col" className="py-2 pr-4 font-normal">{h}</th>)}</tr></thead>
         <tbody>
           {days.toReversed().map((d) => (
-            <tr key={d.date} className="border-b border-line last:border-0">
+            <tr key={d.date} className="border-b border-line align-top last:border-0 [&>td]:py-2 [&>td]:pr-4">
               <th scope="row" className="py-2 pr-4 font-semibold">{day(d.date)}</th>
-              <td>{d.adherence === null ? "Not reported" : `${d.taken} of ${d.taken + d.missed}`}</td><td>{d.mood ?? "No score"}</td><td>{d.memory ?? "No score"}</td>
+              <td>{d.adherence === null ? "Not reported" : `${d.taken} of ${d.taken + d.missed}`}</td><td>{d.mood?.toFixed(1) ?? "No score"}</td><td>{d.memory?.toFixed(1) ?? "No score"}</td><td>{d.familyCall ? "Yes" : "No"}</td><td className="min-w-40">{d.label}</td>
             </tr>
           ))}
         </tbody>
@@ -120,7 +138,7 @@ function DayByDay({ days, language }: { days: TrendDay[]; language: LanguageId }
         <ol className="divide-y divide-line">
           {days.toReversed().map((d) => (
             <li key={d.date} className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[8rem_1fr]">
-              <h3 className="font-sans font-semibold">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}</h3>
+              <h3 className="font-sans font-semibold">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}{d.familyCall && <Phone className="ml-2 inline size-4 fill-terracotta text-terracotta" role="img" aria-label="The family spoke that day" />}</h3>
               {d.callId ? (
                 <div className="min-w-0">
                   {d.label && <p className="font-semibold">{d.label}</p>}
@@ -155,9 +173,9 @@ function AlertFeed() {
             <>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-3xl">Alerts</h2>
-                <div className="flex rounded-full border border-line bg-paper p-1" role="group" aria-label="Which alerts to show">
+                <div className="flex rounded-full border border-edge bg-paper p-1" role="group" aria-label="Which alerts to show">
                   {([["open", `Open (${open.length})`], ["all", `All (${alerts.length})`]] as const).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)} className={cx("rounded-full px-4 py-1.5", show === id ? "bg-forest font-semibold text-white" : "text-soft hover:text-ink")}>{label}</button>
+                    <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)} className={cx("min-h-11 rounded-full px-4", show === id ? "bg-forest font-semibold text-white" : "text-soft hover:text-ink")}>{label}</button>
                   ))}
                 </div>
               </div>

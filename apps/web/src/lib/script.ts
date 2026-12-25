@@ -12,3 +12,6 @@ export function langOf(text: string, language: LanguageId): string {
   if (!found) return own.code;
   return found[0].test(own.native) ? own.code : found[1];
 }
+
+/** Sarvam writes Odia as "od". Browsers and screen readers know it by its standard code, "or". */
+export const htmlLang = (code: string) => code.replace(/^od(?=-|$)/, "or");

@@ -7,12 +7,13 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
+import { familySteps } from "./flows-family.ts";
 
 const PORT = "8789"; // not 8788, so a running dev server is left alone
 const URL = `http://localhost:${PORT}`;
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const SHOTS = process.env.E2E_SHOTS;
-const PAGES = ["/", "/call", "/medicines", "/memories", "/trends", "/settings", "/nowhere"];
+const PAGES = ["/", "/call", "/medicines", "/memories", "/trends", "/doctor", "/settings", "/nowhere"];
 
 const problems: string[] = [];
 const expected: RegExp[] = [];
@@ -54,7 +55,7 @@ async function audit(page: Page, name: string) {
 
 async function startTyping(page: Page) {
   if (!page.url().endsWith("/call")) await page.goto(`${URL}/call`);
-  await page.getByRole("button", { name: "Start live call" }).click();
+  await page.getByRole("button", { name: "Start a call" }).click();
   await page.getByText("Your turn, Amma").waitFor({ timeout: 30_000 });
 }
 /** Types a line and, unless told not to, waits until the companion has answered. */
@@ -112,7 +113,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
   ["a typed conversation works, and leaving mid-call still saves it", async (browser) => {
     const page = await open(browser, 1360, 900);
     await page.goto(`${URL}/call`);
-    await page.getByRole("button", { name: "Start live call" }).click();
+    await page.getByRole("button", { name: "Start a call" }).click();
     await page.getByText("Your turn, Amma").waitFor({ timeout: 30_000 });
     await page.getByLabel("Type what you would say").fill("आज बहुत अकेली लग रही है");
     await page.getByRole("button", { name: "Send" }).click();
@@ -160,7 +161,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
         await left;
         await route.fulfill({ response }).catch(() => {});
       });
-      if (connecting) await page.getByRole("button", { name: "Start live call" }).click();
+      if (connecting) await page.getByRole("button", { name: "Start a call" }).click();
       else await say(page, "आज खिचड़ी बनाई", false);
       await working;
       const ending = page.waitForResponse((r) => r.url().endsWith("/end"), { timeout: 20_000 });
@@ -275,16 +276,18 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
   ["a language change is saved with a matching voice, and reset brings the family back", async (browser) => {
     const page = await open(browser, 1360, 900);
     await page.goto(`${URL}/settings`);
-    await page.getByLabel("Language").selectOption("bengali");
+    await page.getByRole("radio", { name: /Bengali/ }).check({ force: true });
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByText("Changes saved").waitFor();
     await page.reload();
     assert.equal(await page.getByLabel("Companion's voice").inputValue(), "roopa_bn_conversational");
     await page.getByRole("button", { name: "Reset to the sample family" }).click();
+    await page.waitForTimeout(800); // the second button ignores a double-click
     await page.getByRole("button", { name: "Yes, delete everything" }).click();
     await page.getByText("The sample family is back").waitFor();
     await page.close();
   }],
+  ...familySteps({ url: URL, open, audit }),
   ["the dev server passes writes through to the API", async (browser) => {
     const vite = spawn("npx", ["vite", "--port", "5179"], { cwd: "apps/web", env: { ...process.env, PORT }, stdio: "ignore", detached: true });
     try {
@@ -292,6 +295,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
       const dev = "http://localhost:5179/settings";
       for (let i = 0; i < 50 && !(await fetch(dev).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 200));
       await page.goto(dev);
+      await page.getByLabel("City", { exact: true }).fill("Nashik");
       await page.getByRole("button", { name: "Save changes" }).click();
       await page.getByText("Changes saved").waitFor({ timeout: 10_000 });
       await page.close();

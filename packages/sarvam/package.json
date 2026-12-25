@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./languages": "./src/languages.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./parent-ui": "./src/parent-ui.ts",
+    "./scenarios": "./src/scenarios.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

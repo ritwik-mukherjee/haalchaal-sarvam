@@ -17,11 +17,13 @@ function kolamPath(columns: number, rows: number): string {
 }
 const PATHS = new Map<string, string>();
 
-export function Kolam({ columns = 3, rows = 4, level = 0, moving = false, className, line = "currentColor", dot = "currentColor", weight = 0.22 }: {
+export function Kolam({ columns = 3, rows = 4, level = 0, moving = false, joining = false, className, line = "currentColor", dot = "currentColor", weight = 0.22 }: {
   columns?: number; rows?: number;
   /** 0 to 1. The dots swell with the voice. */
   level?: number;
-  moving?: boolean; className?: string; line?: string; dot?: string; weight?: number;
+  moving?: boolean;
+  /** Draws the line once, from its first dot until it meets itself. */
+  joining?: boolean; className?: string; line?: string; dot?: string; weight?: number;
 }) {
   const id = useId();
   const key = `${columns}x${rows}`;
@@ -29,7 +31,7 @@ export function Kolam({ columns = 3, rows = 4, level = 0, moving = false, classN
   const d = PATHS.get(key)!;
   return (
     <svg viewBox={`-0.5 -0.5 ${2 * columns + 1} ${2 * rows + 1}`} className={className} fill="none" aria-hidden="true">
-      <path id={id} d={d} stroke={line} strokeWidth={weight} strokeLinejoin="round" opacity={moving ? 0.35 : 1} />
+      <path id={id} d={d} stroke={line} strokeWidth={weight} strokeLinejoin="round" opacity={moving ? 0.35 : 1} {...(joining ? { pathLength: 1, strokeLinecap: "round" as const, className: "kolam-joining" } : {})} />
       {moving && <path d={d} pathLength={1} stroke={line} strokeWidth={weight * 1.3} strokeLinecap="round" strokeDasharray="0.3 0.7" className="kolam-moving" />}
       {Array.from({ length: columns * rows }, (_, i) => {
         const x = 2 * (i % columns) + 1, y = 2 * Math.floor(i / columns) + 1;

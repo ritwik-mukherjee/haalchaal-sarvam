@@ -1,14 +1,17 @@
 import type { FoodTiming, Slot, Telemetry } from "@haalchaal/sarvam/types";
 import type { Medicine, Parent } from "@haalchaal/server/types";
 import { useMutation } from "@tanstack/react-query";
-import { FileUp, LoaderCircle, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { Camera, FileUp, LoaderCircle, Moon, Pencil, Plus, Sun, Sunrise, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { api, type MedicineInput, refreshAll, useMedicines, useStatus } from "../api.ts";
 import { useParent } from "../components/Shell.tsx";
 import { TelemetryBar } from "../components/TelemetryBar.tsx";
-import { Button, Card, Label, Loaded, Notice, PageTitle } from "../components/ui.tsx";
+import { Button, buttonClass, Card, Label, Loaded, Native, Notice, PageTitle } from "../components/ui.tsx";
 import { cx, day, FOOD_LABEL, INDIA, percent, SLOT_LABEL } from "../lib/format.ts";
-import { effect, frequencyNote, MAX_FILE, type Row, toConfirm, toRows } from "../lib/scan.ts";
+import { aliasList, effect, frequencyNote, MAX_FILE, type Row, toConfirm, toRows } from "../lib/scan.ts";
+import { langOf } from "../lib/script.ts";
+import { useFocusOnChange, useFocusOnMount } from "../lib/useFocus.ts";
 
 const SAMPLES = [
   { id: "hypertension", title: "Blood pressure and diabetes" },
@@ -16,14 +19,17 @@ const SAMPLES = [
   { id: "arthritis", title: "Arthritis care" },
 ];
 const SLOTS: Slot[] = ["morning", "afternoon", "night"];
+const SLOT_ICON = { morning: Sunrise, afternoon: Sun, night: Moon } as const;
 
 export function Medicines() {
   const { parent } = useParent();
   return (
     <>
-      <PageTitle title={`${parent.calledAs}'s medicines`}>Scan a prescription and the companion will ask about these medicines on every call.</PageTitle>
+      <PageTitle title={`${parent.calledAs}'s medicines`}>The companion asks about these on every check-in.</PageTitle>
+      <PillBox parentId={parent.id} />
       <Scanner parent={parent} />
-      <Schedule parentId={parent.id} />
+      <Schedule parent={parent} />
+      <p className="mt-10 border-t border-line pt-5"><Link to="/doctor" className={buttonClass("quiet")}>Take this to the doctor</Link><span className="block text-soft">Two weeks of doses and concerns on one printed page.</span></p>
     </>
   );
 }
@@ -37,15 +43,17 @@ function Scanner({ parent }: { parent: Parent }) {
   const [rightPerson, setRightPerson] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
   const scan = useMutation({ mutationFn: (input: Parameters<typeof api.scan>[1]) => api.scan(parentId, input) });
   const confirm = useMutation({
     mutationFn: () => api.confirmScan(scan.data!.id, toConfirm(rows)),
-    onSuccess: refreshAll,
+    onSuccess: async () => { await refreshAll(); top.current?.scrollIntoView({ block: "start" }); },
   });
   useEffect(() => () => { if (image?.url.startsWith("blob:")) URL.revokeObjectURL(image.url); }, [image]);
 
   const begin = (input: Parameters<typeof api.scan>[1], preview: NonNullable<typeof image>) => {
-    setImage(preview); setRows([]); setRightPerson(false); confirm.reset();
+    setImage(preview); setRows([]); setRightPerson(false); setZoomed(false); confirm.reset();
     // Passed here and not to useMutation: this callback is dropped when a newer scan replaces this one.
     scan.mutate(input, { onSuccess: (result) => setRows(toRows(result)) });
   };
@@ -57,6 +65,9 @@ function Scanner({ parent }: { parent: Parent }) {
     form.set("file", file);
     begin(form, { url: URL.createObjectURL(file), name: file.name, plain: file.type === "application/pdf" });
   };
+  const another = () => { setImage(null); scan.reset(); };
+  useEffect(() => { if (image) top.current?.scrollIntoView({ block: "start" }); }, [image]);
+  const start = useFocusOnChange<HTMLHeadingElement>(image === null);
   const change = (key: number, patch: Partial<Row>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const chosen = rows.filter((r) => r.include);
   const untimed = chosen.some((r) => !r.slots.length);
@@ -66,62 +77,72 @@ function Scanner({ parent }: { parent: Parent }) {
 
   if (!image) {
     return (
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
-        <label onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(e) => { e.preventDefault(); setDragging(false); upload(e.dataTransfer.files[0]); }}
-          className={cx("flex min-h-64 cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed p-6 text-center transition-colors focus-within:border-terracotta", dragging ? "border-terracotta bg-saffron-wash" : "border-ink/25 bg-paper hover:border-terracotta")}>
-          <FileUp className="size-9 text-terracotta" aria-hidden />
-          <span className="mt-3 font-display text-2xl">Scan a prescription</span>
-          <span className="mt-1 text-soft">Drop a photo or PDF here, or click to choose. A medicine strip works too.</span>
-          {status?.mode === "demo" && <span className="mt-2 text-soft">Your own files need a SARVAM_API_KEY. Use a sample in Demo Mode.</span>}
-          {tooLarge && <span role="alert" className="mt-2 font-semibold text-critical">That file is too large. The limit is 15 MB.</span>}
-          <input type="file" className="sr-only" accept="application/pdf,image/png,image/jpeg,image/tiff" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
-        <section>
-          <h2 className="text-2xl">Try a sample</h2>
-          <ul className="mt-3 grid grid-cols-3 gap-3 sm:gap-4">
-            {SAMPLES.map((s) => (
-              <li key={s.id}>
-                <button type="button" onClick={() => begin({ sampleId: s.id }, { url: `/api/samples/prescriptions/${s.id}`, name: s.title, plain: false })} className="group block w-full text-left">
-                  <img src={`/api/samples/prescriptions/${s.id}`} alt="" className="aspect-3/4 w-full rounded-xl border border-line object-cover object-top transition-transform group-hover:-translate-y-1" />
-                  <span className="mt-2 block font-semibold group-hover:text-terracotta">{s.title}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      <section>
+        <h2 ref={start} tabIndex={-1} className="text-3xl">Scan a prescription</h2>
+        <p className="mt-1 text-soft">Sarvam Vision reads it, and nothing is added until you have checked it. A medicine strip works too.</p>
+        <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+          <div onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(e) => { e.preventDefault(); setDragging(false); upload(e.dataTransfer.files[0]); }}
+            className={cx("flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed p-6 text-center transition-colors sm:min-h-64", dragging ? "border-terracotta bg-saffron-wash" : "border-edge bg-paper")}>
+            <FilePick className={cx(buttonClass("primary"), "w-full sm:hidden")} accept="image/*" camera onFile={upload}><Camera className="size-5" aria-hidden />Take a photo</FilePick>
+            <FilePick className={cx(buttonClass("secondary"), "max-sm:w-full")} accept="application/pdf,image/png,image/jpeg,image/tiff" onFile={upload}><FileUp className="size-5 text-terracotta" aria-hidden />Choose a photo or PDF</FilePick>
+            <p className="text-soft max-sm:hidden">or drop one here</p>
+            {status?.mode === "demo" && <p className="text-sm text-soft">Demo Mode reads the samples only. Your own files need a SARVAM_API_KEY.</p>}
+            {tooLarge && <p role="alert" className="font-semibold text-critical">That file is too large. The limit is 15 MB.</p>}
+          </div>
+          <div>
+            <h3 className="text-xl">Try a sample</h3>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-3 sm:gap-4">
+              {SAMPLES.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => begin({ sampleId: s.id }, { url: `/api/samples/prescriptions/${s.id}`, name: s.title, plain: false })} className="group flex w-full items-center gap-3 text-left sm:block">
+                    <span className="block h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-line sm:h-44 sm:w-full"><img src={`/api/samples/prescriptions/${s.id}`} alt="" className="w-full origin-top transition-transform group-hover:scale-105" /></span>
+                    <span className="font-semibold group-hover:text-terracotta sm:mt-2 sm:block">{s.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
     );
   }
 
   const result = scan.data?.scan;
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[18rem_1fr]">
-      <div>
+    <div ref={top} className="grid scroll-mt-4 items-start gap-5 xl:grid-cols-[1fr_1.1fr]">
+      <div className="xl:sticky xl:top-4">
         {image.plain ? <p className="grid aspect-3/4 place-items-center rounded-xl border border-line bg-paper p-4 text-center break-all">{image.name}</p>
-          : <img src={image.url} alt={`Prescription: ${image.name}`} onError={() => setImage({ ...image, plain: true })} className="w-full rounded-xl border border-line" />}
-        <Button kind="quiet" className="mt-2" onClick={() => { setImage(null); scan.reset(); }}>Scan a different one</Button>
+          : (
+            <div className="max-h-[70dvh] overflow-auto rounded-xl border border-line bg-white xl:max-h-[calc(100dvh-7rem)]" tabIndex={0} role="group" aria-label="The prescription. Scroll to see all of it.">
+              <img src={image.url} alt={`Prescription: ${image.name}`} onError={() => setImage({ ...image, plain: true })} className={cx("max-w-none", zoomed ? "w-[190%]" : "w-full")} />
+            </div>
+          )}
+        <div className="mt-1 flex flex-wrap gap-x-5">
+          {!image.plain && <Button kind="quiet" onClick={() => setZoomed(!zoomed)}>{zoomed ? <><ZoomOut className="size-5" aria-hidden />Smaller</> : <><ZoomIn className="size-5" aria-hidden />Larger</>}</Button>}
+          <Button kind="quiet" onClick={another}>Scan a different one</Button>
+        </div>
       </div>
-      <Card>
+      <Card className="min-w-0">
         {scan.isPending && <p role="status" className="flex items-center gap-3 py-10 text-lg"><LoaderCircle className="size-6 animate-spin text-terracotta" aria-hidden />Sarvam Vision is reading the prescription. This can take up to a minute.</p>}
         {scan.error && <Notice>{scan.error.message}</Notice>}
         {result && confirm.isSuccess && (
           <div role="status">
-            <h2 className="text-3xl">Schedule updated</h2>
+            <Arrived className="text-3xl">Schedule updated</Arrived>
             {confirm.data.added.length > 0 && <p className="mt-3"><strong className="font-semibold">Added:</strong> {confirm.data.added.map((m) => m.name).join(", ")}</p>}
             {confirm.data.updated.length > 0 && <p className="mt-1"><strong className="font-semibold">Already there, now updated:</strong> {confirm.data.updated.map((m) => m.name).join(", ")}</p>}
             <p className="mt-3 text-soft">The companion will ask about them from the next call.</p>
-            <Button className="mt-5" onClick={() => { setImage(null); scan.reset(); }}>Scan another</Button>
+            <Button className="mt-5" onClick={another}>Scan another</Button>
           </div>
         )}
         {result && !confirm.isSuccess && (
           <>
-            <h2 className="text-2xl">Check what was read</h2>
+            <Arrived className="text-2xl">Check what was read</Arrived>
             <p className="text-soft">{[result.doctor, result.date && /^\d{4}-\d\d-\d\d$/.test(result.date) ? day(result.date, { day: "numeric", month: "long", year: "numeric" }) : result.date].filter(Boolean).join(", ")}</p>
             <p className="mt-2">Compare every line with the paper before adding it.</p>
             {wrongPerson && (
               <div className="mt-4 space-y-3 rounded-xl bg-critical-wash p-4">
                 <p role="alert" className="font-semibold text-critical">This prescription is for {result.patient}, not {parent.name}.</p>
-                <label className="flex items-center gap-2.5"><input type="checkbox" className="size-5 shrink-0 accent-terracotta" checked={rightPerson} onChange={(e) => setRightPerson(e.target.checked)} />These medicines are for {parent.calledAs}</label>
+                <label className="flex min-h-11 items-center gap-2.5"><input type="checkbox" className="size-5 shrink-0 accent-terracotta" checked={rightPerson} onChange={(e) => setRightPerson(e.target.checked)} />These medicines are for {parent.calledAs}</label>
               </div>
             )}
             {!rows.length && <div className="mt-4"><Notice>No medicines could be read. Try a sharper, well-lit photo.</Notice></div>}
@@ -138,8 +159,23 @@ function Scanner({ parent }: { parent: Parent }) {
           </>
         )}
       </Card>
-      {scan.data && <div className="lg:col-span-2"><TelemetryBar telemetry={[scan.data.telemetry] satisfies Telemetry[]} label="Sarvam model used to read this prescription" /></div>}
+      {scan.data && <div className="min-w-0 xl:col-span-2"><TelemetryBar telemetry={[scan.data.telemetry] satisfies Telemetry[]} label="Sarvam model used to read this prescription" /></div>}
     </div>
+  );
+}
+
+/** The heading of a view that has just replaced another. It takes the focus. */
+function Arrived({ className, children }: { className: string; children: string }) {
+  const ref = useFocusOnMount<HTMLHeadingElement>();
+  return <h2 ref={ref} tabIndex={-1} className={className}>{children}</h2>;
+}
+
+function FilePick({ className, accept, camera = false, onFile, children }: { className: string; accept: string; camera?: boolean; onFile: (file: File | undefined) => void; children: React.ReactNode }) {
+  return (
+    <label className={cx(className, "drop cursor-pointer")}>
+      {children}
+      <input type="file" className="sr-only" accept={accept} {...(camera ? { capture: "environment" as const } : {})} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+    </label>
   );
 }
 
@@ -149,9 +185,9 @@ function ReviewRow({ r, onChange }: { r: Row; onChange: (patch: Partial<Row>) =>
   const frequency = frequencyNote(r);
   const unsure = r.confidence === null || r.confidence < 0.9;
   return (
-    <li className={cx("rounded-xl border border-line p-4", r.include ? "bg-white" : "bg-paper")}>
+    <li role="group" aria-label={r.name.trim() || r.readAs} className={cx("rounded-xl border border-line p-4", r.include ? "bg-white" : "bg-paper")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <label className="flex items-center gap-2.5 text-lg font-semibold"><input type="checkbox" className="size-5 accent-terracotta" checked={r.include} onChange={(e) => onChange({ include: e.target.checked })} />{r.name.trim() || r.readAs}</label>
+        <label className="flex min-h-11 items-center gap-2.5 text-lg font-semibold"><input type="checkbox" className="size-5 accent-terracotta" checked={r.include} onChange={(e) => onChange({ include: e.target.checked })} />{r.name.trim() || r.readAs}</label>
         <span className={cx("rounded-full px-2.5 text-sm", unsure ? "bg-saffron text-ink" : "bg-forest-wash")}>{r.confidence === null ? "Check closely, not scored" : `${unsure ? "Check closely, " : ""}${percent(r.confidence)} sure`}</span>
         {r.purpose && <span className="ml-auto text-soft">{r.purpose}</span>}
       </div>
@@ -160,9 +196,9 @@ function ReviewRow({ r, onChange }: { r: Row; onChange: (patch: Partial<Row>) =>
       {r.ended && <p className="mt-1 font-semibold">This course ended on {day(r.ended)}</p>}
       <p className="mt-1">{r.match && r.match.name !== r.readAs && r.name.trim() === r.readAs && `On the schedule as ${r.match.name}. `}{effect(r, todayInIndia())}</p>
       <fieldset disabled={!r.include} className="mt-3 flex flex-wrap items-end gap-3">
-        <Label label="Name" className="min-w-48 flex-[2]"><input className="field" maxLength={80} value={r.name} onChange={(e) => onChange({ name: e.target.value })} /></Label>
-        <Label label="Dose" className="min-w-36 flex-1"><input className="field" maxLength={80} value={r.dosage} onChange={(e) => onChange({ dosage: e.target.value })} /></Label>
-        <Label label="Days" className="w-28"><input className="field" type="number" min={1} max={3650} step={1} placeholder="Ongoing" value={r.durationDays ?? ""} onChange={(e) => onChange({ durationDays: e.target.value === "" ? null : e.target.valueAsNumber })} /></Label>
+        <Label label="Name" className="min-w-36 flex-[2]"><input className="field" maxLength={80} value={r.name} onChange={(e) => onChange({ name: e.target.value })} /></Label>
+        <Label label="Dose" className="min-w-24 flex-1"><input className="field" maxLength={80} value={r.dosage} onChange={(e) => onChange({ dosage: e.target.value })} /></Label>
+        <Label label="Days" className="w-24"><input className="field" type="number" min={1} max={3650} step={1} placeholder="Ongoing" value={r.durationDays ?? ""} onChange={(e) => onChange({ durationDays: e.target.value === "" ? null : e.target.valueAsNumber })} /></Label>
         <SlotPicker value={r.slots} onChange={(slots) => onChange({ slots })} />
         <FoodPicker value={r.food} onChange={(food) => onChange({ food })} />
       </fieldset>
@@ -176,14 +212,11 @@ function SlotPicker({ value, onChange }: { value: Slot[]; onChange: (slots: Slot
     <fieldset>
       <legend className="mb-1 font-semibold">When</legend>
       <div className="flex gap-1.5">
-        {SLOTS.map((slot) => {
-          const on = value.includes(slot);
-          return (
-            <label key={slot} className={cx("flex min-h-11 cursor-pointer items-center rounded-lg border px-3 focus-within:outline-3 focus-within:outline-saffron", on ? "border-forest bg-forest text-white" : "border-line bg-white")}>
-              <input type="checkbox" className="sr-only" checked={on} onChange={() => onChange(SLOTS.filter((s) => (s === slot ? !on : value.includes(s))))} />{SLOT_LABEL[slot]}
-            </label>
-          );
-        })}
+        {SLOTS.map((slot) => (
+          <label key={slot} className="chip">
+            <input type="checkbox" className="sr-only" checked={value.includes(slot)} onChange={(e) => onChange(SLOTS.filter((s) => (s === slot ? e.target.checked : value.includes(s))))} />{SLOT_LABEL[slot]}
+          </label>
+        ))}
       </div>
     </fieldset>
   );
@@ -196,63 +229,119 @@ const FoodPicker = ({ value, onChange }: { value: FoodTiming; onChange: (food: F
   </Label>
 );
 const CriticalBox = ({ checked, disabled = false, onChange }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) => (
-  <label className="mt-3 flex items-center gap-2.5"><input type="checkbox" className="size-5 accent-terracotta" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />Important: alert me if this one is missed</label>
+  <label className="mt-3 flex min-h-11 items-center gap-2.5"><input type="checkbox" className="size-5 accent-terracotta" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />Important: alert me if this one is missed</label>
 );
 
-function Schedule({ parentId }: { parentId: string }) {
-  const query = useMedicines(parentId);
-  const [adding, setAdding] = useState(false);
+/** The day as a pill box: three compartments, and what goes in each. */
+function PillBox({ parentId }: { parentId: string }) {
+  const list = useMedicines(parentId).data;
+  if (!list?.length) return null;
   return (
-    <section className="mt-10">
+    <section aria-label="The day's doses" className="mb-10 grid overflow-hidden rounded-3xl border border-line bg-paper sm:grid-cols-3 sm:divide-x sm:divide-line max-sm:divide-y max-sm:divide-line">
+      {SLOTS.map((slot) => {
+        const Icon = SLOT_ICON[slot], doses = list.filter((m) => m.slots.includes(slot));
+        return (
+          <div key={slot} className="p-5">
+            <h2 className="flex items-center gap-2 text-2xl"><Icon className="size-6 text-terracotta" aria-hidden />{SLOT_LABEL[slot]}</h2>
+            {doses.length ? (
+              <ul className="mt-2 space-y-2">
+                {doses.map((m) => (
+                  <li key={m.id}><strong className="font-semibold">{m.name}</strong> <span className="text-soft">{m.dosage}</span>{m.critical && <Important />}{FOOD_LABEL[m.food] && <span className="block text-sm text-soft">{FOOD_LABEL[m.food]}</span>}</li>
+                ))}
+              </ul>
+            ) : <p className="mt-2 text-soft">Nothing to take</p>}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+const Important = () => <span className="ml-2 inline-block rounded-full bg-critical-wash px-2 text-sm font-semibold text-critical">Important</span>;
+
+function Schedule({ parent }: { parent: Parent }) {
+  const query = useMedicines(parent.id);
+  const [open, setOpen] = useState<"add" | string | null>(null);
+  const [said, setSaid] = useState("");
+  const heading = useFocusOnChange<HTMLHeadingElement>(said);
+  const finish = (what: string) => { setOpen(null); setSaid(what); };
+  return (
+    <section className="mt-12">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-3xl">Daily schedule</h2>
-        {!adding && <Button kind="secondary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add by hand</Button>}
+        <h2 ref={heading} tabIndex={-1} className="text-3xl">Every medicine</h2>
+        {open !== "add" && <Button kind="secondary" onClick={() => setOpen("add")}><Plus className="size-4" aria-hidden />Add by hand</Button>}
       </div>
-      {adding && <AddForm parentId={parentId} onDone={() => setAdding(false)} />}
+      <p role="status" className={said ? "mb-3 text-soft" : "sr-only"}>{said}</p>
+      {open === "add" && (
+        <Card className="mb-4">
+          <MedicineForm parent={parent} start={NEW} action="Add medicine" save={(m) => api.addMedicine(parent.id, m)} onSaved={(m) => finish(`${m.name} is on the schedule.`)} onCancel={() => setOpen(null)} />
+        </Card>
+      )}
       <Loaded query={query}>
         {(list) => (list.length
-          ? <Card className="!py-2"><ul className="divide-y divide-line">{list.map((m) => <ScheduleRow key={m.id} m={m} />)}</ul></Card>
+          ? <ul className="divide-y divide-line border-y border-line">{list.map((m) => (
+            <ScheduleRow key={m.id} m={m} parent={parent} editing={open === m.id} onEdit={(on) => setOpen(on ? m.id : null)} onDone={finish} />
+          ))}</ul>
           : <p className="text-soft">No medicines yet. Scan a prescription or add one by hand.</p>)}
       </Loaded>
     </section>
   );
 }
 
-function ScheduleRow({ m }: { m: Medicine }) {
+function ScheduleRow({ m, parent, editing, onEdit, onDone }: { m: Medicine; parent: Parent; editing: boolean; onEdit: (on: boolean) => void; onDone: (said: string) => void }) {
   const [asking, setAsking] = useState(false);
-  const remove = useMutation({ mutationFn: () => api.removeMedicine(m.id), onSuccess: refreshAll });
+  const remove = useMutation({ mutationFn: () => api.removeMedicine(m.id), onSuccess: async () => { await refreshAll(); onDone(`${m.name} is off the schedule.`); } });
+  const edit = useFocusOnChange<HTMLButtonElement>(editing || asking);
+  if (editing) {
+    return (
+      <li className="py-4">
+        <Card>
+          <h3 className="mb-4 text-xl">Edit {m.name}</h3>
+          <MedicineForm parent={parent} start={m} action="Save medicine" save={(next) => api.editMedicine(m.id, next)} onSaved={(next) => onDone(`${next.name} is saved.`)} onCancel={() => onEdit(false)} />
+        </Card>
+      </li>
+    );
+  }
   return (
-    <li className="flex flex-wrap items-center gap-x-5 gap-y-1 py-3.5">
-      <div className="min-w-0 flex-1 basis-56">
-        <strong className="font-semibold">{m.name}</strong> <span className="text-soft">{m.dosage}</span>
-        <p className="text-sm text-soft">{[m.purpose, m.critical && "important", m.source === "vision" && "from a scan", m.endDate && `until ${day(m.endDate)}`].filter(Boolean).join(", ")}</p>
+    <li className="flex flex-wrap items-center gap-x-5 gap-y-1 py-4">
+      <div className="min-w-0 flex-1 basis-56 max-sm:basis-full">
+        <strong className="font-semibold">{m.name}</strong> <span className="text-soft">{m.dosage}</span>{m.critical && <Important />}
+        <p className="text-soft">{[m.purpose, m.source === "vision" && "from a scan", m.endDate && `until ${day(m.endDate)}`].filter(Boolean).join(", ")}</p>
+        {m.aliases.length > 0 && <p className="text-sm text-soft">Also called {m.aliases.map((a, i) => <span key={a}>{i > 0 && ", "}<Native lang={langOf(a, parent.language)}>{a}</Native></span>)}</p>}
       </div>
       <p className="max-sm:flex-1">{m.slots.map((s) => SLOT_LABEL[s]).join(", ")}{FOOD_LABEL[m.food] && <span className="text-soft">, {FOOD_LABEL[m.food]}</span>}</p>
       {asking
-        ? <span className="flex gap-2"><Button busy={remove.isPending} onClick={() => remove.mutate()}>Remove</Button><Button kind="secondary" onClick={() => setAsking(false)}>Keep</Button></span>
-        : <button type="button" aria-label={`Remove ${m.name}`} className="rounded-lg p-2 text-soft hover:text-critical" onClick={() => setAsking(true)}><Trash2 className="size-5" aria-hidden /></button>}
+        ? <span className="flex gap-2"><Button autoFocus kind="secondary" onClick={() => setAsking(false)}>Keep</Button><Button kind="danger" busy={remove.isPending} onClick={() => remove.mutate()}>Remove</Button></span>
+        : (
+          <span className="flex gap-1">
+            <button ref={edit} type="button" aria-label={`Edit ${m.name}`} className="grid size-11 place-items-center rounded-lg text-soft hover:text-terracotta" onClick={() => onEdit(true)}><Pencil className="size-5" aria-hidden /></button>
+            <button type="button" aria-label={`Remove ${m.name}`} className="grid size-11 place-items-center rounded-lg text-soft hover:text-critical" onClick={() => setAsking(true)}><Trash2 className="size-5" aria-hidden /></button>
+          </span>
+        )}
       {remove.error && <p role="alert" className="w-full text-critical">{remove.error.message}</p>}
     </li>
   );
 }
 
-function AddForm({ parentId, onDone }: { parentId: string; onDone: () => void }) {
-  const [m, setM] = useState<MedicineInput>({ name: "", dosage: "", purpose: "", slots: ["morning"], food: "after_food", critical: false });
-  const add = useMutation({ mutationFn: () => api.addMedicine(parentId, m), onSuccess: async () => { await refreshAll(); onDone(); } });
-  const submit = (e: FormEvent) => { e.preventDefault(); add.mutate(); };
+const NEW: MedicineInput = { name: "", dosage: "", purpose: "", slots: ["morning"], food: "after_food", critical: false };
+
+function MedicineForm({ parent, start, action, save, onSaved, onCancel }: { parent: Parent; start: MedicineInput; action: string; save: (m: MedicineInput) => Promise<Medicine>; onSaved: (m: Medicine) => void; onCancel: () => void }) {
+  const [m, setM] = useState<MedicineInput>(() => ({ name: start.name, dosage: start.dosage, purpose: start.purpose, slots: start.slots, food: start.food, critical: start.critical }));
+  const [names, setNames] = useState((start.aliases ?? []).join(", "));
+  const saving = useMutation({ mutationFn: () => save({ ...m, aliases: aliasList(names) }), onSuccess: async (saved) => { await refreshAll(); onSaved(saved); } });
+  const change = (patch: Partial<MedicineInput>) => { saving.reset(); setM((old) => ({ ...old, ...patch })); };
   return (
-    <Card className="mb-4">
-      <form onSubmit={submit}>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Label label="Medicine"><input className="field" required maxLength={80} pattern=".*\S.*" title="This can't be left empty." autoFocus value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} /></Label>
-          <Label label="Dose"><input className="field" placeholder="40 mg" maxLength={80} value={m.dosage} onChange={(e) => setM({ ...m, dosage: e.target.value })} /></Label>
-          <Label label="What it is for"><input className="field" maxLength={120} value={m.purpose} onChange={(e) => setM({ ...m, purpose: e.target.value })} /></Label>
-        </div>
-        <div className="mt-4 flex flex-wrap items-end gap-4"><SlotPicker value={m.slots} onChange={(slots) => setM({ ...m, slots })} /><FoodPicker value={m.food} onChange={(food) => setM({ ...m, food })} /></div>
-        <CriticalBox checked={m.critical} onChange={(critical) => setM({ ...m, critical })} />
-        {add.error && <div className="mt-4"><Notice>{add.error.message}</Notice></div>}
-        <div className="mt-5 flex gap-2"><Button type="submit" busy={add.isPending} disabled={!m.slots.length}>Add medicine</Button><Button kind="secondary" onClick={onDone}>Cancel</Button></div>
-      </form>
-    </Card>
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (m.slots.length) saving.mutate(); }}>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Label label="Medicine"><input className="field" required maxLength={80} pattern=".*\S.*" title="This can't be left empty." autoFocus value={m.name} onChange={(e) => change({ name: e.target.value })} /></Label>
+        <Label label="Dose"><input className="field" placeholder="40 mg" maxLength={80} value={m.dosage} onChange={(e) => change({ dosage: e.target.value })} /></Label>
+        <Label label="What it is for"><input className="field" maxLength={120} value={m.purpose} onChange={(e) => change({ purpose: e.target.value })} /></Label>
+        <Label label="Also called" hint={`Brand names, and what ${parent.calledAs} calls it. Put a comma between names. The companion listens for all of them.`} className="sm:col-span-3"><input className="field" maxLength={400} value={names} onChange={(e) => { saving.reset(); setNames(e.target.value); }} /></Label>
+      </div>
+      <div className="mt-4 flex flex-wrap items-end gap-4"><SlotPicker value={m.slots} onChange={(slots) => change({ slots })} /><FoodPicker value={m.food} onChange={(food) => change({ food })} /></div>
+      {!m.slots.length && <p role="alert" className="mt-3 text-critical">Choose a time of day first.</p>}
+      <CriticalBox checked={m.critical} onChange={(critical) => change({ critical })} />
+      {saving.error && <div className="mt-4"><Notice>{saving.error.message}</Notice></div>}
+      <div className="mt-4 flex flex-wrap gap-2"><Button type="submit" busy={saving.isPending} disabled={!m.slots.length}>{action}</Button><Button kind="secondary" onClick={onCancel}>Cancel</Button></div>
+    </form>
   );
 }

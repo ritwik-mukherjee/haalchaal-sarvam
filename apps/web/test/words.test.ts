@@ -82,17 +82,18 @@ describe("the browser's voice", () => {
   });
   it("allows more time than the slowest voice needs, however long the story", () => {
     expect(longestWait("x".repeat(321))).toBeGreaterThan(321 * 90);
-    expect(readingTime("x".repeat(1000))).toBe(5400);
+    expect(readingTime("x".repeat(1000))).toBe(25_000);
   });
   it("finds a voice by language, and Odia by its standard code", () => {
     const voices = [{ lang: "en-GB" }, { lang: "hi_IN" }, { lang: "or-IN" }];
-    expect(pickVoice(voices, "hi-IN")).toBe(voices[1]);
-    expect(pickVoice(voices, "od-IN")).toBe(voices[2]);
-    expect(pickVoice(voices, "mr-IN")).toBeUndefined();
+    expect(pickVoice(voices, "hi-IN")).toEqual({ voice: voices[1], borrowed: false });
+    expect(pickVoice(voices, "od-IN")).toEqual({ voice: voices[2], borrowed: false });
+    expect(pickVoice(voices, "mr-IN")).toEqual({ voice: voices[1], borrowed: true }); // the same script, read by a Hindi voice
+    expect(pickVoice(voices, "ta-IN")).toBeUndefined();
     expect(browserCode("od-IN")).toBe("or-IN");
   });
   it("says when there is no sound", () => {
-    expect(silentNote("no-voice", "marathi", "call", true)).toBe("Your browser has no Marathi voice, so this call is shown without sound. Live Mode speaks with Bulbul.");
+    expect(silentNote("no-voice", "marathi", "call", true)).toBe("No Marathi voice in this browser, so there is no sound.");
     expect(silentNote("failed", "hinglish", "story", false)).toBe("Your browser's Hindi voice didn't work, so this story is shown without sound.");
     expect(silentNote("spoken", "marathi", "call", true)).toBeNull();
     expect(silentNote("stopped", "marathi", "call", true)).toBeNull();
