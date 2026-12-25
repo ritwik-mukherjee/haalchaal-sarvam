@@ -4,7 +4,7 @@
 
 Built for the Sarvam Year-End Hackathon, in the **Call Family More** track.
 
-![A scripted demo call. Amma says she feels dizzy, and the triage panel turns red with "Call Amma now". The numbers are simulated.](docs/call.png)
+![The guided tour in Demo Mode. On the left, Amma's phone tells her in Hindi to sit down and shows who to ring. On the right, Rohan's dashboard says "Call Amma now" while she is still talking. The numbers are simulated.](docs/tour.png)
 
 ## The problem
 
@@ -80,6 +80,11 @@ flowchart LR
 Every model, endpoint and setting is in [docs/SARVAM.md](docs/SARVAM.md).
 
 ## What's inside
+
+| | |
+|---|---|
+| ![The Today screen. "Amma is doing well. She has three things to tell you", with a Call Amma button and questions to ask her in Hindi.](docs/today.png) | ![The call screen. The conversation in Hindi and English beside Prism's answers, with medical emergency at 84%. Simulated.](docs/call.png) |
+| ![The prescription scanner, with each medicine waiting to be checked against the paper.](docs/scan.png) | ![The Memories screen, with a story in her own words beside its translation.](docs/memories.png) |
 
 - **The parent's phone** (`/p/sunita`): one button, very large type, only their own language, and no scores.
 - **Today**: how they are in one sentence, then what to ask, what they asked for, and your calls.

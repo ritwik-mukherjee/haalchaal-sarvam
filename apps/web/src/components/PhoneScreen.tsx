@@ -18,7 +18,7 @@ const PLAIN = "text-[max(24px,6.4cqw)] leading-normal";
 
 /**
  * The screen an elderly parent holds: their language only, one large button, what the companion just said, and no numbers.
- * When something is wrong it stays calm and says three things: sit down, who has been told, whom to ring.
+ * When something is wrong it stays calm and says three things: sit down, call out to someone, whom to ring. It never says help is on its way.
  */
 export function PhoneScreen({ parent, language, mode, line, alerts, on }: {
   parent: Parent; language: LanguageId; mode: PhoneMode;
@@ -72,10 +72,10 @@ export function PhoneScreen({ parent, language, mode, line, alerts, on }: {
           <div className="flex min-h-0 w-full flex-1 flex-col justify-center gap-[2cqh]">
             <div role="alert" className="text-center">
               {urgent.kind === "emergency" && <p className="font-display text-[max(32px,10cqw)] leading-[1.35]">{ui.sit}</p>}
-              <p className={cx(PLAIN, "mt-1 text-saffron")}>{ui.told}</p>
+              <p className={cx(PLAIN, "mt-1 text-saffron")}>{ui.callOut}</p>
             </div>
             <ul className="space-y-[1.3cqh]">
-              {parent.contacts.slice(0, 2).map((c) => <Ring key={c.id} phone={c.phone} icon={<Phone className="size-7 shrink-0" aria-hidden />}>{ui.ring.replace("{name}", () => nativeName(c.name, language))}</Ring>)}
+              {parent.contacts.slice(0, 2).map((c, i) => <Ring key={c.id} className={i ? "[@container(max-height:680px)]:hidden" : ""} phone={c.phone} icon={<Phone className="size-7 shrink-0" aria-hidden />}>{ui.ring.replace("{name}", () => nativeName(c.name, language))}</Ring>)}
               <Ring phone="108" digits icon={<Ambulance className="size-8 shrink-0" aria-hidden />}>{ui.ambulance}</Ring>
               <Ring phone="112" digits icon={<Siren className="size-8 shrink-0" aria-hidden />}>{ui.emergency}</Ring>
             </ul>
@@ -89,14 +89,14 @@ export function PhoneScreen({ parent, language, mode, line, alerts, on }: {
               : <p role="status" className={cx("shrink-0 text-center", mode === "again" || mode === "ringing" || mode === "ended" ? "font-display text-[max(28px,8.4cqw)] leading-snug" : PLAIN)}>{status}</p>}
           </div>
         )}
-        {control()}
+        {!(urgent && (mode === "agent" || mode === "wait")) && control()}
       </div>
     </main>
   );
 }
 
-const Ring = ({ phone, icon, digits = false, children }: { phone: string; icon: ReactNode; digits?: boolean; children: ReactNode }) => (
-  <li>
+const Ring = ({ phone, icon, digits = false, className, children }: { phone: string; icon: ReactNode; digits?: boolean; className?: string; children: ReactNode }) => (
+  <li className={className}>
     <a href={tel(phone)} className="flex min-h-[max(66px,8.6cqh)] w-full items-center gap-4 rounded-2xl bg-white px-5 text-[max(24px,6.2cqw)] leading-tight font-semibold text-forest">
       {icon}<span className="min-w-0 flex-1">{children}</span>{digits && <span className="font-display text-[1.25em] tabular-nums">{phone}</span>}
     </a>
