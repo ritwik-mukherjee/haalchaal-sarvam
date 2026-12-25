@@ -3,7 +3,7 @@ import {
   type Telemetry, type Timed, type Triage, triageState, withScam,
 } from "@haalchaal/sarvam";
 import { HttpError } from "./http-error.ts";
-import { type AlertDraft, alertsFor, needsCheckedReply, replyConcerns, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
+import { type AlertDraft, alertsFor, isMedical, needsCheckedReply, replyConcerns, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
 import { companionPrompt, whenWas } from "./prompts.ts";
 import type { CallRow, Repo } from "./repo.ts";
 import { addDays, istDate } from "./time.ts";
@@ -210,7 +210,7 @@ export class CallService {
     const parent = this.repo.parent(call.parentId);
     const run = new Run(this.log);
     const { text, parentAudio, recording } = await this.hear(call, parent, input, run);
-    if (!text) {
+    if (!/[\p{L}\p{N}]/u.test(text)) { // empty, or only marks nobody can hear
       throw new HttpError(422, this.sarvam.mode === "demo"
         ? "We couldn't hear anything. Demo Mode relies on your browser to recognise speech, and not every browser can. Try again, or type instead."
         : "We couldn't hear anything. Try again, a little closer to the microphone.");
@@ -474,7 +474,7 @@ export class CallService {
       }
       if (triage) {
         for (const draft of alertsFor(triage, parent.calledAs, due)) {
-          const worst = worstTurn(said, draft.kind, parent.calledAs);
+          const worst = worstTurn(said, draft.kind);
           news.push(this.repo.raiseAlert(call, draft, { text: worst.text, english: worst.english }, at.toISOString(), "if-more-severe"));
         }
       } else if (said.some((turn) => turn.triage === null)) {
@@ -532,7 +532,7 @@ function preparedLine(language: LanguageId, t: Triage | null, names: { address: 
 function preparedIntent(t: Triage | null): Intent {
   if (!t) return "more";
   const { medium, high } = t.emotionalDistress;
-  if (t.medicalEmergency >= THRESHOLDS.emergency) return "urgent";
+  if (isMedical(t)) return "urgent";
   // "Call now" for hopelessness must not get the medical script.
   if (high >= THRESHOLDS.highDistress) return "low";
   if (t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency) return "urgent";
@@ -542,13 +542,14 @@ function preparedIntent(t: Triage | null): Intent {
   return "more";
 }
 
-/** The parent line that best explains an alert of this kind. Falls back to the last line. */
-function worstTurn<T extends { triage: Triage | null }>(said: T[], kind: string, calledAs: string): T {
-  let best = said.at(-1)!;
-  let top = 0;
-  for (const turn of said) {
-    const probability = turn.triage ? alertsFor(turn.triage, calledAs).find((a) => a.kind === kind)?.probability ?? 0 : 0;
-    if (probability > top) [best, top] = [turn, probability];
-  }
-  return best;
+/** How strongly one line points to an alert of this kind, whether or not it crossed the line by itself. */
+function signal(t: Triage, kind: string): number {
+  const { medium, high } = t.emotionalDistress, { mild, significant } = t.memoryConfusion, { notify_soon, call_immediately } = t.childAlertUrgency;
+  return { emergency: Math.max(t.medicalEmergency, call_immediately), missed_medicine: t.missedCriticalMedicine, low_mood: high * 2 + medium,
+    memory: significant * 2 + mild, scam: t.scamPressure ?? 0, check_in: notify_soon + call_immediately }[kind] ?? 0;
+}
+/** The parent line that best explains an alert of this kind, so an end-of-call alert never quotes the goodbye. */
+function worstTurn<T extends { triage: Triage | null }>(said: T[], kind: string): T {
+  const strength = (turn: T) => (turn.triage ? signal(turn.triage, kind) : 0);
+  return said.reduce((best, turn) => (strength(turn) >= strength(best) ? turn : best));
 }

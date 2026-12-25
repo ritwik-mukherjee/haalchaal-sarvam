@@ -126,7 +126,7 @@ export class LiveSarvamClient implements SarvamClient {
         mode: "codemix",
         language_code: LANGUAGES[input.language].code,
         ...(keyterms.length ? { keyterms } : {}),
-      }, { timeoutInSeconds: 20 });
+      }, { timeoutInSeconds: 20, maxRetries: 0 });
       return { transcript: (response.transcript ?? "").trim(), languageCode: response.language_code ?? null };
     });
   }
@@ -153,7 +153,7 @@ export class LiveSarvamClient implements SarvamClient {
           enable_preprocessing: true,
           speech_sample_rate: 24000,
           output_audio_codec: "wav",
-        }, { timeoutInSeconds: 10 + Math.ceil(text.length / 50) });
+        }, { timeoutInSeconds: 10 + Math.ceil(text.length / 50), maxRetries: 0 });
         const audio = response.audios?.[0];
         if (!audio) throw new UnusableReply("Bulbul v4 Flash returned no audio.");
         return audio;
@@ -311,7 +311,7 @@ export class LiveSarvamClient implements SarvamClient {
           target_language_code: input.target as SarvamAI.TranslateTargetLanguage,
           model,
           mode: wide ? "formal" : "modern-colloquial",
-        }, { timeoutInSeconds: chunk.length > 500 ? 20 : 8 }))); // a spoken line is short; a story may take longer
+        }, { timeoutInSeconds: chunk.length > 500 ? 20 : 8, maxRetries: 0 }))); // a spoken line is short; a story may take longer
       return { text: parts.map((p) => p.translated_text.trim()).join(" "), target: input.target };
     });
   }
@@ -324,7 +324,7 @@ export class LiveSarvamClient implements SarvamClient {
           source_language_code: input.source as SarvamAI.TransliterateSourceLanguage,
           target_language_code: "en-IN",
           numerals_format: "international",
-        }, { timeoutInSeconds: 8 })));
+        }, { timeoutInSeconds: 8, maxRetries: 0 })));
       const text = parts.map((p) => p.transliterated_text.trim()).join(" ");
       // Text that came back in its own script would be no help to someone who cannot read it.
       return { text: text && !hasIndianScript(text) ? text : null };

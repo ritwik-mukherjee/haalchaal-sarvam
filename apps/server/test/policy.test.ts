@@ -30,4 +30,13 @@ describe("alert policy", () => {
     expect(steeringFor({ ...calm, missedCriticalMedicine: 0.9 }, "Rohan")).toMatch(/double|two/i);
     expect(steeringFor({ ...calm, medicalEmergency: 0.9 }, "Rohan")).toMatch(/112/);
   });
+  it("treats a possible symptom with 'call now' as medical, never as a money scare", () => {
+    const t = { ...calm, medicalEmergency: 0.45, childAlertUrgency: { none: 0.1, daily_digest: 0.1, notify_soon: 0.1, call_immediately: 0.7 } };
+    expect(alertsFor(t, "Amma")[0]).toMatchObject({ kind: "emergency", severity: "critical", detail: expect.stringMatching(/108/) });
+    expect(steeringFor(t, "Rohan")).toMatch(/sit or lie down/);
+    expect(steeringFor(t, "Rohan")).not.toMatch(/OTP/);
+  });
+  it("listens to acute distress before a missed tablet", () => {
+    expect(steeringFor({ ...calm, missedCriticalMedicine: 0.9, emotionalDistress: { low: 0.1, medium: 0.1, high: 0.8 } }, "Rohan")).toMatch(/very upset/);
+  });
 });

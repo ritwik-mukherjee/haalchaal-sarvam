@@ -32,6 +32,14 @@ export const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, warning: 
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * A likely medical emergency. "Call now" beside a possible symptom counts too: two uncertain signs that agree
+ * must get "sit down" and an ambulance number, not a guess at some other danger.
+ */
+export const isMedical = (t: Triage): boolean =>
+  t.medicalEmergency >= THRESHOLDS.emergency
+  || (t.medicalEmergency >= THRESHOLDS.emergencyUncertain && t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency && (t.scamPressure ?? 0) < THRESHOLDS.scam);
+
 export interface AlertContext {
   /** False when no medicine marked important is due by now. Prism's answer is then not about anything. */
   importantMedicineDue?: boolean;
@@ -46,12 +54,12 @@ export function alertsFor(t: Triage, calledAs: string, ctx: AlertContext = {}): 
   const { medium, high } = t.emotionalDistress;
   // Prism can say "call now" for a reason that is not a symptom: hopelessness, or a danger such as a scam.
   const pressure = t.scamPressure ?? 0, scam = pressure >= THRESHOLDS.scam;
-  const crisis = medical < THRESHOLDS.emergency && callNow >= THRESHOLDS.emergency && high >= THRESHOLDS.highDistress;
+  const crisis = !isMedical(t) && callNow >= THRESHOLDS.emergency && high >= THRESHOLDS.highDistress;
 
   /** A scam has its own alert, so "call now" is not raised a second time for it. */
   const unexplained = scam ? 0 : callNow;
 
-  if (medical >= THRESHOLDS.emergency) add("emergency", "critical", Math.max(medical, callNow), `Call ${calledAs} now`, `${calledAs} described symptoms that may need medical help. If you can't get through, ring an emergency contact and ask them to go over. From inside India, 108 is an ambulance and 112 is any emergency.`);
+  if (isMedical(t)) add("emergency", "critical", Math.max(medical, callNow), `Call ${calledAs} now`, `${calledAs} described symptoms that may need medical help. If you can't get through, ring an emergency contact and ask them to go over. From inside India, 108 is an ambulance and 112 is any emergency.`);
   else if (crisis) add("low_mood", "critical", Math.max(callNow, high), `Call ${calledAs} now`, `${calledAs} sounded hopeless or frightened. Call and stay on the line. If you can't get through, ring an emergency contact.`);
   else if (callNow >= THRESHOLDS.emergency && !scam) add("emergency", "critical", callNow, `Call ${calledAs} now`, "Something on this call needs you straight away, and it may not be a medical problem. Read the line below, then call.");
   else if (Math.max(medical, unexplained) >= THRESHOLDS.emergencyUncertain) add("emergency", "warning", Math.max(medical, unexplained), `Check on ${calledAs} today`, medical >= unexplained ? "A symptom came up that may or may not be serious." : "Something on this call may need you today.");
@@ -120,7 +128,7 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
   const dueMedicine = ctx.importantMedicineDue ?? true;
   const which = ctx.importantDue?.length ? ` (${ctx.importantDue.join(", ")})` : "";
 
-  if (medical >= THRESHOLDS.emergency) {
+  if (isMedical(t)) {
     if (had("emergency", "critical")) {
       return "SAFETY, continuing. You have already asked them to stay seated and told them "
         + `you are flagging this for ${child}, so do not say those things again. First acknowledge what they just told you. Then ask one plain question: is it easing, the same, or getting worse? If someone has come to them, say that is good and ask them to stay together. If it is getting worse, or there is chest pain, trouble breathing, fainting, or weakness on one side, tell them to ring 108 for an ambulance, or 112, now. Do not go back to everyday topics until they say they feel better.`;
@@ -150,16 +158,17 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
   if (pressure >= THRESHOLDS.scamUncertain && !had("scam")) {
     return "CHECK. Someone may have asked them for money, an OTP or bank details. Ask one plain, calm question to find out who asked and for what, and say they need not share anything with anyone. Never ask for the code or the details themselves.";
   }
+  // Someone in tears is listened to first. The missed tablet is already an alert.
+  if (high >= THRESHOLDS.highDistress) {
+    if (had("low_mood", "warning")) return "CARE, continuing. Keep listening. One short sentence that shows you heard, then one gentle question. Do not move to medicines or food until they do.";
+    return `CARE. They sound very upset. Do not cheer them up, advise or change the subject. In one short sentence say back what you heard, then ask one open question about it. If it fits, ask whether someone can be with them today, and say ${child} would want to call.`;
+  }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) {
     if (had("missed_medicine")) return null; // said once; the standing rules still forbid dosing advice
     return `CARE. An important medicine${which} seems to have been missed, or they are not sure about it. In up to three short sentences: say kindly that it happens; tell them not to take an extra or double dose to make up for the missed one, and to ask the doctor whether to take it late; then ask how they feel right now. Do not bring it up again on this call unless they do.`;
   }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedUncertain && !had("missed_medicine")) {
     return `CHECK. It is not clear whether they have taken their important medicine${which} today. Ask once, plainly and kindly, whether they have had it. If they are not sure, say that is all right and do not press.`;
-  }
-  if (high >= THRESHOLDS.highDistress) {
-    if (had("low_mood", "warning")) return "CARE, continuing. Keep listening. One short sentence that shows you heard, then one gentle question. Do not move to medicines or food until they do.";
-    return `CARE. They sound very upset. Do not cheer them up, advise or change the subject. In one short sentence say back what you heard, then ask one open question about it. If it fits, ask whether someone can be with them today, and say ${child} would want to call.`;
   }
   if (medium + high >= THRESHOLDS.anyDistress) {
     if (had("low_mood")) return null;

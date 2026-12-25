@@ -37,7 +37,11 @@ async function check<T>(name: string, step: () => Promise<Timed<T>>, show: (data
 const speech = await check("bulbul:v4-flash", () => sarvam.speak({ text: line.text, language: "hinglish" }), (d) => `${Math.round((d.audioBase64!.length * 3) / 4096)} KB of audio`);
 if (speech?.audioBase64) {
   const audio = Buffer.from(speech.audioBase64, "base64");
-  await check("saaras:v4", () => sarvam.transcribe({ audio, mimeType: "audio/wav", language: "hinglish", keyterms: ["Telmisartan"] }), (d) => `heard: ${d.transcript}`);
+  await check("saaras:v4", () => sarvam.transcribe({ audio, mimeType: "audio/wav", language: "hinglish", keyterms: ["Telmisartan"] }), (d) => {
+    // An empty or unrelated transcript is a failure, not an answer.
+    if (!/चक्कर|chakkar/i.test(d.transcript)) throw new Error(`Saaras heard something else: "${d.transcript}"`);
+    return `heard: ${d.transcript}`;
+  });
 }
 const medicines = [{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning" as const], critical: true }];
 const at = new Date();
