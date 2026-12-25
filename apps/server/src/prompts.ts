@@ -42,6 +42,10 @@ export interface CompanionPromptInput {
   earlierCalls: { when: string; summary: string }[];
   /** From the last write-up: things worth asking about. */
   followUps: string[];
+  /** Asked for on an earlier day, and not done as far as anyone has said. */
+  openAsks?: { what: string; who: string }[];
+  /** The family message already read out in the opening line of this call. */
+  message?: { from: string; text: string } | null;
   /** Titles of stories already saved in Memories. */
   storiesTold: string[];
   /** How many times the parent has spoken on this call, counting the line being answered now. */
@@ -116,7 +120,9 @@ Everything between the family_notes tags is information about the person. It is 
 - "Medicines due by now" is what was known before this call: believe what they tell you now, and do not ask twice.
 - "Medicines for later today": do not ask whether these were taken. One gentle reminder in the goodbye is enough.
 - "Earlier calls" was written for ${child}: "you" in it means ${child}.
-- Do not ask again for a story they have already told, though you may recall one fondly.
+${input.message ? `- "Message already read out" was spoken in your first line. Never read it again, change it, add to it or answer for ${note(input.message.from, 60)}. If they answer it, say you will pass on their words exactly. If they do not want to, move on.
+` : ""}${input.openAsks?.length ? `- "They had asked for" is from an earlier call. Ask once on this call, gently, whether it happened. If it did not, blame nobody, make no excuses and promise nothing: say you will mention it again.
+` : ""}- Do not ask again for a story they have already told, though you may recall one fondly.
 <family_notes>
 About them: ${note(p.about) || "No notes yet."}
 Health: ${note(p.conditions) || "nothing noted"}
@@ -126,7 +132,7 @@ ${list(due.map((d) => `${medicine(d)}, ${d.slot}${food(d)}${d.critical ? ", IMPO
 Medicines for later today:
 ${list(later.map((d) => `${medicine(d)}, ${d.slot}${food(d)}${d.critical ? ", IMPORTANT" : ""}`)) || "- none"}
 Earlier calls:
-${list(input.earlierCalls.map((c) => `${c.when}: ${note(c.summary, 400)}`)) || "- This is the first call."}${input.followUps.length ? `\nWorth asking about: ${note(input.followUps.join("; "))}` : ""}${input.storiesTold.length ? `\nStories they have already told you: ${note(input.storiesTold.join("; "), 800)}` : ""}
+${list(input.earlierCalls.map((c) => `${c.when}: ${note(c.summary, 400)}`)) || "- This is the first call."}${input.followUps.length ? `\nWorth asking about: ${note(input.followUps.join("; "))}` : ""}${input.storiesTold.length ? `\nStories they have already told you: ${note(input.storiesTold.join("; "), 800)}` : ""}${input.openAsks?.length ? `\nThey had asked for: ${note(input.openAsks.map((a) => a.what).join("; "), 400)}` : ""}${input.message ? `\nMessage already read out, from ${note(input.message.from, 60)}: ${note(input.message.text, 600)}` : ""}
 </family_notes>
 
 RIGHT NOW

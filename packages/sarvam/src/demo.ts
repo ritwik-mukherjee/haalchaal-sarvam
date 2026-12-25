@@ -3,6 +3,7 @@ import { estimateFacts, estimateTriage } from "./demo-understanding.ts";
 import { SarvamCallError } from "./errors.ts";
 import { LANGUAGES, MAYURA_CODES, resolveVoice } from "./languages.ts";
 import { renderReply, replyToEnglish } from "./replies.ts";
+import { DEMO_MESSAGES } from "./messages.ts";
 import { DEMO_PRESCRIPTIONS } from "./samples.ts";
 import { type Facts, SCENARIOS, type ScenarioLine } from "./scenarios.ts";
 import {
@@ -19,8 +20,13 @@ for (const scenario of SCENARIOS) {
     english.set(line.parent.text, line.parent.english);
     english.set(line.reply.text, line.reply.english);
     if (line.facts.story) english.set(line.facts.story.original, line.facts.story.english);
+    const { talkingPoints = [], asks = [], familyContact, messageReply } = line.facts;
+    for (const said of [...talkingPoints.map((p) => p.opener), ...asks.map((a) => a.quote), familyContact?.quote, messageReply]) if (said) english.set(said.text, said.english);
   }
 }
+/** Only the preset family messages have a translation in Demo Mode. Any other text is read out as it was written. */
+const presetSpoken = (text: string, target: string) =>
+  Object.values(DEMO_MESSAGES).flat().find((m) => m.text === text && LANGUAGES[m.language].code === target)?.spoken ?? null;
 
 const mean = (values: number[]) => (values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : null);
 const moodName = (score: number | null) =>
@@ -92,6 +98,7 @@ export class DemoSarvamClient implements SarvamClient {
     const facts = lines.map((l) => l.facts);
     const moodScore = mean(facts.flatMap((f) => f.mood ?? []));
     const story = facts.find((f) => f.story)?.story;
+    const contact = facts.findLast((f) => f.familyContact)?.familyContact;
     // Later statements replace earlier ones about the same medicine or meal.
     const medicines = new Map(facts.flatMap((f) => f.medicines ?? []).map((m) => [m.name, m]));
     const meals = new Map(facts.flatMap((f) => f.meals ?? []).map((m) => [m.meal, m]));
@@ -106,6 +113,10 @@ export class DemoSarvamClient implements SarvamClient {
       highlights: lines.filter((l) => l.facts.highlight).map((l) => l.text).slice(-3),
       story: story ? { title: story.title, original: story.original, theme: story.theme, era: story.era } : null,
       offSchedule: [], sleep: "not_mentioned", complaints: [], followUps: facts.flatMap((f) => f.followUp ?? []).slice(-2),
+      talkingPoints: facts.flatMap((f) => f.talkingPoints ?? []).map((p) => ({ ...p, opener: p.opener.text })).slice(0, 3),
+      asks: facts.flatMap((f) => f.asks ?? []).map((a) => ({ ...a, quote: a.quote.text })).slice(0, 3),
+      familyContact: contact ? { ...contact, quote: contact.quote.text } : null,
+      messageReply: input.message ? facts.find((f) => f.messageReply)?.messageReply?.text ?? null : null,
     };
     return this.result(MODELS.extraction, "Sarvam 105B", "/v2/chat/completions", extraction);
   }
@@ -123,7 +134,7 @@ export class DemoSarvamClient implements SarvamClient {
   }
 
   translate(input: TranslateInput) {
-    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) : null;
+    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) : presetSpoken(input.text, input.target);
     const wide = !MAYURA_CODES.has(input.target);
     return this.result(wide ? MODELS.translateWide : MODELS.translate, wide ? "Sarvam Translate" : "Mayura", "/translate", { text, target: input.target });
   }

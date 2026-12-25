@@ -143,6 +143,11 @@ export interface StorySnippet {
   theme: StoryTheme;
   era: string;
 }
+/** Something for the child to ask on a real call. Never a health worry. */
+export interface TalkingPointDraft { topic: string; why: string; /** A question in the parent's language, or "". */ opener: string }
+export interface AskDraft { what: string; /** The person asked for, or "". */ who: string; quote: string }
+/** A real conversation with someone in the family, as the parent told it. */
+export interface FamilyContact { who: string; when: "today" | "yesterday" | "earlier"; quote: string }
 export interface CallExtraction {
   medicines: MedicineReport[];
   meals: MealReport[];
@@ -165,6 +170,12 @@ export interface CallExtraction {
   complaints?: string[];
   /** Things worth asking about on the next call. */
   followUps?: string[];
+  talkingPoints?: TalkingPointDraft[];
+  /** Things the parent wished for that the family could do. */
+  asks?: AskDraft[];
+  familyContact?: FamilyContact | null;
+  /** The parent's answer to a family message read out on this call, word for word. */
+  messageReply?: string | null;
 }
 export interface ExtractInput {
   parentName: string;
@@ -178,6 +189,8 @@ export interface ExtractInput {
   at: { weekday: string; time: string; hour: number };
   medicines: { name: string; purpose: string; /** Brands and spoken names. */ aliases?: string[]; slots: Slot[]; critical: boolean; /** Slots already due at the time of the call. */ due: Slot[] }[];
   turns: ChatTurn[];
+  /** The family message read out at the start of this call, if there was one. */
+  message?: { from: string; text: string } | null;
 }
 
 export const DOCUMENT_TYPES = ["prescription", "medicine_strip", "pharmacy_bill", "lab_report", "discharge_summary", "other"] as const;

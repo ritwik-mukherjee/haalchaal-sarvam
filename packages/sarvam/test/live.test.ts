@@ -83,6 +83,7 @@ describe("sarvam-105b-conversations", () => {
 const extraction = {
   medicines: [{ name: "Telmisartan", slot: "morning", status: "missed", note: "Forgot" }], offSchedule: [], sleep: "not_mentioned", complaints: [], followUps: [], meals: [{ meal: "lunch", eaten: true, detail: "Dal" }],
   moodScore: 3, moodLabel: "Tired", memoryScore: null, memoryCues: [], summary: "She is well.", highlights: ["भूल गई"], story: null,
+  talkingPoints: [], asks: [], familyContact: null, messageReply: null,
 };
 const extractInput = {
   parentName: "Sunita", calledAs: "Amma", childName: "Rohan", relation: "Mother", at: { weekday: "Saturday", time: "3:30 pm", hour: 15 }, language: "hinglish" as const,

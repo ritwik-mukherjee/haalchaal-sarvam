@@ -197,7 +197,7 @@ const ADDRESS: Record<string, Partial<Record<LanguageId, string>>> = {
 };
 /** "Amma" in the script of the call, so it is spoken natively. Other names are returned as given. */
 export const nativeAddress = (address: string, language: LanguageId) => ADDRESS[address.trim().toLowerCase()]?.[language] ?? address;
-const fill = (template: string, you: string, child: string) => template.replaceAll("{you}", you).replaceAll("{child}", child);
+const fill = (template: string, you: string, child: string) => template.replaceAll("{you}", () => you).replaceAll("{child}", () => child);
 
 export const renderReply = (language: LanguageId, intent: Intent, names: { address: string; child: string }): string =>
   fill(REPLIES[language][intent], nativeAddress(names.address, language), names.child);
@@ -206,6 +206,39 @@ export const renderReply = (language: LanguageId, intent: Intent, names: { addre
  *  A fixed line, so the call starts without waiting for the model. The default name is for voice checks only. */
 export const openingLine = (language: LanguageId, address: string, child = "Rohan"): string =>
   renderReply(language, "opening", { address, child });
+
+export const openingEnglish = (address: string, child: string): string => fill(REPLY_ENGLISH.opening, address, child);
+
+/** How a family message is read out. Fixed text, so the language model never touches the family's words. */
+export const MESSAGE_ENGLISH = "There is a message from {from}: {text} Would you like to say something back?";
+// Written by an AI, and it speaks for the family: each needs a native speaker's eye before real use.
+export const MESSAGE_LINES: Record<LanguageId, string> = {
+  hinglish: "आपके लिए {from} का एक message है: {text} जवाब में कुछ कहना है आपको?",
+  hindi: "आपके लिए {from} का एक संदेश है: {text} क्या आपको जवाब में कुछ कहना है?",
+  marathi: "तुमच्यासाठी {from} कडून एक निरोप आहे: {text} तुम्हाला उत्तरात काही सांगायचं आहे का?",
+  tamil: "உங்களுக்கு {from} கிட்ட இருந்து ஒரு செய்தி வந்திருக்கு: {text} பதிலுக்கு ஏதாவது சொல்றீங்களா?",
+  telugu: "మీ కోసం {from} నుంచి ఒక సందేశం వచ్చింది: {text} జవాబుగా ఏమైనా చెప్తారా?",
+  bengali: "আপনার জন্য {from} এর একটা বার্তা আছে: {text} উত্তরে কিছু বলবেন?",
+  kannada: "ನಿಮಗೆ {from} ಕಡೆಯಿಂದ ಒಂದು ಸಂದೇಶ ಬಂದಿದೆ: {text} ಉತ್ತರವಾಗಿ ಏನಾದರೂ ಹೇಳ್ತೀರಾ?",
+  gujarati: "તમારા માટે {from} નો એક સંદેશો છે: {text} તમારે જવાબમાં કંઈ કહેવું છે?",
+  malayalam: "{from} ഒരു സന്ദേശം അയച്ചിട്ടുണ്ട്: {text} മറുപടിയായി എന്തെങ്കിലും പറയണോ?",
+  odia: "ଆପଣଙ୍କ ପାଇଁ {from} ଙ୍କ ଗୋଟିଏ ବାର୍ତ୍ତା ଅଛି: {text} ଉତ୍ତରରେ କିଛି କହିବେ କି?",
+  punjabi: "ਤੁਹਾਡੇ ਲਈ {from} ਦਾ ਇੱਕ ਸੁਨੇਹਾ ਹੈ: {text} ਤੁਸੀਂ ਜਵਾਬ ਵਿੱਚ ਕੁਝ ਕਹਿਣਾ ਹੈ?",
+};
+/** The opening with a message in it. The message takes the place of the opening's own question, so only one thing is asked. */
+function addMessage(opening: string, template: string, stop: string, from: string, text: string): string {
+  const words = /[.!?।॥…]["”'’)]?$/.test(text) ? text : `${text}${stop}`;
+  const line = template.replace(/\{(from|text)\}/g, (_, key: string) => (key === "from" ? from : words));
+  return `${opening.replace(/[^।॥.!?]+\?\s*$/, "").trim()} ${line}`;
+}
+export function openingWithMessage(language: LanguageId, opening: { text: string; english: string }, message: { from: string; text: string; spoken: string | null }): { text: string; english: string } {
+  const stop = ["hinglish", "hindi", "bengali", "odia", "punjabi"].includes(language) ? "।" : ".";
+  return {
+    text: addMessage(opening.text, MESSAGE_LINES[language], stop, message.from, message.spoken ?? message.text),
+    // The family typed it, so the English needs no translating back.
+    english: addMessage(opening.english, MESSAGE_ENGLISH, ".", message.from, message.text),
+  };
+}
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const patterns = (Object.keys(REPLIES) as LanguageId[]).flatMap((language) =>

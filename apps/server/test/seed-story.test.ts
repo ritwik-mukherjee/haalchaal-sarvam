@@ -88,7 +88,7 @@ describe("day by day", () => {
   });
   it("a day without a call is empty, not a guess", async () => {
     const w = seeded(ist("2026-12-26", "00:10"));
-    expect((await w.trends()).days.at(-1)).toEqual({ date: "2026-12-26", taken: 0, missed: 0, adherence: null, mood: null, memory: null, scheduled: 4, callId: null, label: null, summary: null, quote: null, meals: [] });
+    expect((await w.trends()).days.at(-1)).toEqual({ date: "2026-12-26", taken: 0, missed: 0, adherence: null, mood: null, memory: null, scheduled: 4, familyCall: false, callId: null, label: null, summary: null, quote: null, meals: [] });
   });
   it("Appa's recall is drifting down and Amma's one bad day is not a trend", async () => {
     const w = seeded(ist("2026-12-26", "15:30"));

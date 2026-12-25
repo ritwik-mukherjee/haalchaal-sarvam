@@ -1,7 +1,8 @@
-import type { CallExtraction, MealReport, Slot, StorySnippet, Triage } from "@haalchaal/sarvam";
+import type { CallExtraction, FamilyContact, MealReport, Slot, StorySnippet, Triage } from "@haalchaal/sarvam";
 import { type Db, transaction } from "./db.ts";
 import { alertsFor } from "./policy.ts";
 import { addDays, dateRange, istDate, istInstant } from "./time.ts";
+import type { Ask, TalkingPoint } from "./types.ts";
 
 // Everyone and everything here is made up. Phone numbers are deliberately unusable.
 
@@ -29,7 +30,11 @@ interface SeedDay {
   /** What Prism made of the day, where it was not calm. policy.ts turns this into the sample alerts. */
   triage?: Triage;
   /** What the family sees on that day's alert, which quotes the highlight. */
-  alert?: { detail: string; resolution: "called" | "reviewed" | null };
+  alert?: { detail: string; resolution: "called" | "reviewed" | null; /** Dealt with before the next day's call, not that evening. */ nextDay?: true };
+  talkingPoints?: TalkingPoint[];
+  ask?: Pick<Ask, "what" | "who" | "quote"> & { /** Done that evening. */ done?: true };
+  /** A real family call the parent spoke of. */
+  familyContact?: FamilyContact;
   /** The conversation, for the latest call only. */
   turns?: SeedTurn[];
   /** The latest day as it looks before lunch. */
@@ -77,9 +82,9 @@ const SUNITA_DAYS: SeedDay[] = [
       memoryConfusion: { none: 0.92, mild: 0.07, significant: 0.01 }, childAlertUrgency: { none: 0.1, daily_digest: 0.5, notify_soon: 0.37, call_immediately: 0.03 },
     },
     highlight: { original: "एक आदमी के लिए क्या खाना बनाना, बेटा।", english: "What is the point of cooking for one person, dear." },
-    alert: { detail: "She skipped lunch and said the house feels big.", resolution: "called" },
+    alert: { detail: "She skipped lunch and said the house feels big.", resolution: "called", nextDay: true },
   },
-  { mood: 3.5, moodLabel: "Steadier", memory: 4.2, dinner: "Tea and toast", meals: [["breakfast", "Poha"], ["lunch", "Khichdi"]], summary: "Better than yesterday. Your call last night cheered her up, and Kulkarni Kaku came over for lunch." },
+  { mood: 3.5, moodLabel: "Steadier", memory: 4.2, dinner: "Tea and toast", meals: [["breakfast", "Poha"], ["lunch", "Khichdi"]], summary: "Better than yesterday. Your call before lunch cheered her up, and Kulkarni Kaku came over for lunch." },
   { mood: 3.9, moodLabel: "Settled", memory: 4.4, dinner: "Pithla-bhakri", meals: [["breakfast", "Dosa"], ["lunch", "Dal and roti"]], summary: "Her knee hurt on the stairs but eased with a warm compress. She is looking forward to the bhajani mandal later this week." },
   {
     mood: 2.9, moodLabel: "Worried", memory: 3.6, cues: ["Unsure whether she had taken the morning tablets"], dinner: "Dal and roti", missed: ["sunita-telmisartan"],
@@ -89,13 +94,19 @@ const SUNITA_DAYS: SeedDay[] = [
     alert: { detail: "Amma was unsure whether she had taken Telmisartan.", resolution: "called" },
   },
   { mood: 3.7, moodLabel: "Settled", memory: 4.1, dinner: "Upma", meals: [["breakfast", "Upma"], ["lunch", "Bhakri and thecha"]], summary: "All medicines taken. The new pill box from the chemist is on the kitchen counter and she likes it." },
-  { mood: 4.0, moodLabel: "Cheerful", memory: 4.4, dinner: "Khichdi", meals: [["breakfast", "Poha"], ["lunch", "Masala bhaat"]], summary: "The bhajani mandal met today. She sang the opening abhang and was proud of it. She also told the story of the borrowed scooter." },
-  { mood: 4.2, moodLabel: "Cheerful", memory: 4.5, dinner: "Varan bhaat", meals: [["breakfast", "Idli"], ["lunch", "Sol kadhi and rice"]], summary: "She video-called her sister in Nashik and planned a Sankranti visit." },
-  { mood: 3.9, moodLabel: "Settled", memory: 4.5, dinner: "Thalipeeth", missedLastNight: ["sunita-atorvastatin"], meals: [["breakfast", "Toast and tea"], ["lunch", "Palak dal"]], summary: "A calm day. She fell asleep in front of the television last night and missed her night tablet." },
+  { mood: 4.0, moodLabel: "Cheerful", memory: 4.4, dinner: "Khichdi", meals: [["breakfast", "Poha"], ["lunch", "Masala bhaat"]], summary: "The bhajani mandal met today. She sang the opening abhang and was proud of it. She also told the story of the borrowed scooter, and said you had rung in the morning.",
+    familyContact: { who: "Rohan", when: "today", quote: "सुबह Rohan का फ़ोन आया था, मन खुश हो गया।" },
+    talkingPoints: [{ topic: "The opening abhang", why: "She sang it at the bhajani mandal and was proud of it.", opener: { original: "अम्मा, मंडल में कौन सा अभंग गाया आपने?", english: "Amma, which abhang did you sing at the mandal?" } }] },
+  { mood: 4.2, moodLabel: "Cheerful", memory: 4.5, dinner: "Varan bhaat", meals: [["breakfast", "Idli"], ["lunch", "Sol kadhi and rice"]], summary: "She video-called her sister in Nashik and planned a Sankranti visit.",
+    talkingPoints: [{ topic: "Sankranti in Nashik", why: "She is planning a visit to her sister.", opener: { original: "अम्मा, संक्रांति पर नासिक जाने का क्या plan है?", english: "Amma, what is the plan for going to Nashik at Sankranti?" } }] },
+  { mood: 3.9, moodLabel: "Settled", memory: 4.5, dinner: "Thalipeeth", missedLastNight: ["sunita-atorvastatin"], meals: [["breakfast", "Toast and tea"], ["lunch", "Palak dal"]], summary: "A calm day. She fell asleep in front of the television last night and missed her night tablet. She asked for a photo of your balcony plants.",
+    ask: { what: "A photo of your balcony plants", who: "Rohan", quote: { original: "Rohan से कहना, अपनी balcony के पौधों की एक photo भेज दे।", english: "Tell Rohan to send a photo of the plants on his balcony." } },
+    talkingPoints: [{ topic: "Thalipeeth for dinner", why: "She made it herself the evening before.", opener: { original: "अम्मा, थालीपीठ में आप क्या-क्या डालती हैं?", english: "Amma, what do you put in your thalipeeth?" } }] },
   {
     mood: 4.2, moodLabel: "Warm and cheerful", memory: 4.5, dinner: "Dal and roti", meals: [["breakfast", "Poha with peanuts"], ["lunch", "Dal, rice and methi sabzi"]],
     summary: "Amma sounded bright. She had poha for breakfast and a full lunch, and took her blood pressure, diabetes and calcium tablets. She is busy with a surprise.",
     highlight: { original: "मेथी आज मंडई में एकदम ताज़ी मिली।", english: "The methi at Mandai was so fresh today." },
+    talkingPoints: [{ topic: "Fresh methi from Mandai", why: "She was delighted with how fresh it was.", opener: { original: "अम्मा, मंडई वाली मेथी की सब्ज़ी कैसी बनी?", english: "Amma, how did the methi from Mandai turn out?" } }, { topic: "Poha with peanuts", why: "She made it for breakfast.", opener: { original: "अम्मा, आपका मूँगफली वाला पोहा कैसे बनता है?", english: "Amma, how do you make your poha with peanuts?" } }],
     turns: [
       { role: "agent", text: "नमस्ते अम्मा! हम हालचाल हैं, Rohan की तरफ़ से call करने वाले computer सहायक। कैसी हैं आप? खाना खा लिया?", english: "Namaste Amma! This is HaalChaal, the computer helper calling for Rohan. How are you? Have you eaten?" },
       { role: "parent", text: "हाँ बेटा, सुबह पोहा खाया था, और अभी दाल चावल और मेथी की सब्ज़ी। मेथी आज मंडई में एकदम ताज़ी मिली।", english: "Yes dear, I had poha in the morning, and just now dal, rice and methi sabzi. The methi at Mandai was so fresh today." },
@@ -109,6 +120,7 @@ const SUNITA_DAYS: SeedDay[] = [
       meals: [["breakfast", "Poha with peanuts"]],
       summary: "Amma sounded bright this morning. She had poha with peanuts and took her blood pressure and diabetes tablets. She is off to Mandai with Kulkarni Kaku for fresh methi, and is busy with a surprise.",
       highlight: { original: "अभी Kulkarni Kaku के साथ मंडई जाऊँगी, ताज़ी मेथी लेने।", english: "I'm off to Mandai with Kulkarni Kaku now, for fresh methi." },
+      talkingPoints: [{ topic: "Mandai with Kulkarni Kaku", why: "The two of them were off to find fresh methi.", opener: { original: "अम्मा, मंडई में ताज़ी मेथी मिली क्या?", english: "Amma, did you find fresh methi at Mandai?" } }, { topic: "Poha with peanuts", why: "She made it for breakfast.", opener: { original: "अम्मा, आपका मूँगफली वाला पोहा कैसे बनता है?", english: "Amma, how do you make your poha with peanuts?" } }],
       turns: [
         { role: "agent", text: "नमस्ते अम्मा! हम हालचाल हैं, Rohan की तरफ़ से call करने वाले computer सहायक। कैसी हैं आप? नाश्ता हो गया?", english: "Namaste Amma! This is HaalChaal, the computer helper calling for Rohan. How are you? Have you had breakfast?" },
         { role: "parent", text: "हाँ बेटा, अभी पोहा खाया, मूँगफली डाल के। अभी Kulkarni Kaku के साथ मंडई जाऊँगी, ताज़ी मेथी लेने।", english: "Yes dear, I just had poha, with peanuts in it. I'm off to Mandai with Kulkarni Kaku now, for fresh methi." },
@@ -152,9 +164,11 @@ const RAGHAVAN_DAYS: SeedDay[] = [
     },
     highlight: { original: "Aarav குரல் கேட்டு நாளாச்சு. காலையில காபி மட்டும் போதும்னு விட்டுட்டேன்.", english: "It's been days since I heard Aarav's voice. I left it at just coffee this morning." },
     alert: { detail: "He misses Aarav, and had only coffee for breakfast.", resolution: "called" },
+    ask: { what: "A call from Aarav", who: "Aarav", quote: { original: "Aarav குரல் கேட்டு நாளாச்சு.", english: "It's been days since I heard Aarav's voice." }, done: true },
   },
   {
     mood: 3.5, moodLabel: "Settled", memory: 3.5, dinner: "Upma", missedLastNight: ["raghavan-apixaban"], meals: [["breakfast", "Idli"], ["lunch", "Rasam rice"]],
+    familyContact: { who: "Aarav", when: "yesterday", quote: "நேத்து சாயந்திரம் Aarav வீடியோ கால் பண்ணினான்." },
     summary: "Brighter after Aarav's video call last evening. Last night's tablet was still in the box this morning.",
     highlight: { original: "ராத்திரி மாத்திரை டப்பாவுலேயே இருக்கு, மறந்துட்டேன்.", english: "Last night's tablet is still in the box, I forgot it." },
     alert: { detail: "Appa found last night's Apixaban still in its box.", resolution: "called" },
@@ -162,12 +176,15 @@ const RAGHAVAN_DAYS: SeedDay[] = [
   { mood: 3.7, moodLabel: "Settled", memory: 3.6, dinner: "Curd rice", meals: [["breakfast", "Pongal"], ["lunch", "Avial and rice"]], summary: "He repaired the old radio himself and it works." },
   { mood: 3.6, moodLabel: "Settled", memory: 3.4, dinner: "Dosa", meals: [["breakfast", "Dosa"], ["lunch", "Sambar rice"]], summary: "Mani visited. They argued about filter coffee ratios." },
   { mood: 3.5, moodLabel: "Quiet", memory: 3.3, cues: ["Could not recall what he ate the evening before"], meals: [["breakfast", "Idli"], ["lunch", "Curd rice"]], summary: "He could not recall last night's dinner but remembered a 1970 train journey in detail." },
-  { mood: 3.8, moodLabel: "Cheerful", memory: 3.5, dinner: "Idli", meals: [["breakfast", "Pongal"], ["lunch", "Puliyodarai"]], summary: "Temple in the morning and tamarind rice after. A happy day." },
-  { mood: 3.6, moodLabel: "Settled", memory: 3.4, dinner: "Dosa", meals: [["breakfast", "Idli"], ["lunch", "Rasam rice"]], summary: "All medicines taken. He watered the terrace plants." },
+  { mood: 3.8, moodLabel: "Cheerful", memory: 3.5, dinner: "Idli", meals: [["breakfast", "Pongal"], ["lunch", "Puliyodarai"]], summary: "Temple in the morning and tamarind rice after. A happy day.",
+    talkingPoints: [{ topic: "Tamarind rice after the temple", why: "He called it a happy day.", opener: { original: "அப்பா, கோவில்ல புளியோதரை எப்படி இருந்தது?", english: "Appa, how was the tamarind rice at the temple?" } }] },
+  { mood: 3.6, moodLabel: "Settled", memory: 3.4, dinner: "Dosa", meals: [["breakfast", "Idli"], ["lunch", "Rasam rice"]], summary: "All medicines taken. He watered the terrace plants.",
+    talkingPoints: [{ topic: "His terrace plants", why: "He looks after them himself.", opener: { original: "அப்பா, மாடியில என்னென்ன செடி வெச்சிருக்கீங்க?", english: "Appa, what plants have you got on the terrace?" } }] },
   {
     mood: 3.7, moodLabel: "Settled", memory: 3.5, dinner: "Upma", meals: [["breakfast", "Dosa and filter coffee"], ["lunch", "Sambar rice"]],
     summary: "Appa was in good form after his walk. His morning medicines were taken, and he is planning to hear a Margazhi concert this evening.",
     highlight: { original: "காலையில நடந்துட்டு வந்தேன். காபி நல்லா இருந்தது.", english: "I went for my walk this morning. The coffee was good." },
+    talkingPoints: [{ topic: "The Margazhi concert", why: "He was planning to go to one in the evening.", opener: { original: "அப்பா, மார்கழி கச்சேரியில யார் பாடினாங்க?", english: "Appa, who sang at the Margazhi concert?" } }, { topic: "Filter coffee after his walk", why: "He came back from the beach road and enjoyed it.", opener: { original: "அப்பா, நடந்துட்டு வந்து காபி நீங்களே போட்டீங்களா?", english: "Appa, did you make the coffee yourself after your walk?" } }],
     turns: raghavanToday("சாப்பிட்டீங்களா?", "Have you eaten?", "காலையில தோசை, இப்போ சாம்பார் சாதம்.", "Dosa in the morning, and sambar rice just now."),
     morning: {
       meals: [["breakfast", "Dosa and filter coffee"]],
@@ -211,6 +228,14 @@ const RAGHAVAN_MEMORIES: SeedMemory[] = [
   },
 ];
 
+interface SeedMessage { /** The day it was read out. It was written the evening before. */ dayIndex: number; from: string; text: string; spoken: string; reply: { original: string; english: string } }
+const RAGHAVAN_MESSAGES: SeedMessage[] = [
+  {
+    dayIndex: 11, from: "Aarav", text: "Thatha, I drew a steam engine for you at school.", spoken: "தாத்தா, ஸ்கூல்ல உங்களுக்காக ஒரு ஸ்டீம் இன்ஜின் வரைஞ்சேன்.",
+    reply: { original: "சபாஷ் கண்ணா! அதை பத்திரமா வெச்சிரு, நான் பார்க்கணும்.", english: "Well done, dear boy! Keep it safe, I want to see it." },
+  },
+];
+
 /** Minutes after the usual call time, and how long each call lasted. Story days run longest, low days shortest. */
 interface Rhythm { offsets: number[]; lengths: number[] }
 const SUNITA_RHYTHM: Rhythm = { offsets: [3, -5, 12, 0, 8, 25, -2, 6, 17, 1, -7, 10, 4, 0], lengths: [6, 8, 5, 7, 13, 4, 6, 7, 9, 5, 12, 8, 6, 6] };
@@ -224,7 +249,7 @@ function phaseOf(now: Date): Phase {
   return at < 8 * 60 ? "overnight" : at < 12 * 60 + 30 ? "morning" : "afternoon";
 }
 
-interface SeedParent { id: string; calledAs: string; language: string; callTime: string; medicines: SeedMedicine[]; days: SeedDay[]; memories: SeedMemory[]; rhythm: Rhythm; visits?: Record<string, string> }
+interface SeedParent { id: string; calledAs: string; childName: string; language: string; callTime: string; medicines: SeedMedicine[]; days: SeedDay[]; memories: SeedMemory[]; rhythm: Rhythm; familyCalls?: { dayIndex: number; who: string }[]; messages?: SeedMessage[]; visits?: Record<string, string> }
 
 function insertHistory(db: Db, now: Date, parent: SeedParent): void {
   const { medicines, memories, rhythm } = parent;
@@ -237,11 +262,14 @@ function insertHistory(db: Db, now: Date, parent: SeedParent): void {
   for (const m of medicines) {
     addMedicine.run(m.id, parent.id, m.name, m.dosage, m.purpose, JSON.stringify(m.aliases), JSON.stringify(m.slots), m.food, m.critical ? 1 : 0, dates[0]!);
   }
-  const addCall = db.prepare("INSERT INTO calls (id,parent_id,date,language,status,simulated,started_at,ended_at,extraction,highlights,triage) VALUES (?,?,?,?,'completed',1,?,?,?,?,?)");
+  const addCall = db.prepare("INSERT INTO calls (id,parent_id,date,language,status,simulated,started_at,ended_at,extraction,highlights,triage,talking_points) VALUES (?,?,?,?,'completed',1,?,?,?,?,?,?)");
   const addTurn = db.prepare("INSERT INTO turns (call_id,role,text,english,triage,created_at) VALUES (?,?,?,?,?,?)");
   const addDose = db.prepare("INSERT INTO doses (parent_id,medicine_id,date,slot,status,call_id) VALUES (?,?,?,?,?,?)");
   const addMeal = db.prepare("INSERT INTO meals (parent_id,date,meal,eaten,detail,call_id) VALUES (?,?,?,?,?,?)");
   const addMemory = db.prepare("INSERT INTO memories (id,parent_id,call_id,title,theme,era,language,original,translations,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)");
+  const addAsk = db.prepare("INSERT INTO asks (id,parent_id,call_id,what,who,quote,quote_english,created_at,done_at) VALUES (?,?,?,?,?,?,?,?,?)");
+  const addMessage = db.prepare("INSERT INTO messages (id,parent_id,from_name,text,spoken,language,created_at,call_id,delivered_at,reply,reply_english) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
+  const addFamilyCall = db.prepare("INSERT OR IGNORE INTO family_calls (parent_id,date,who,source,created_at) VALUES (?,?,?,?,?)");
   const addAlert = db.prepare("INSERT INTO alerts (id,parent_id,call_id,kind,severity,title,detail,probability,excerpt,excerpt_english,created_at,resolution,resolved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
 
   days.forEach((day, index) => {
@@ -271,11 +299,15 @@ function insertHistory(db: Db, now: Date, parent: SeedParent): void {
       summary: [day.summary, parent.visits?.[date]].filter(Boolean).join(" "),
       highlights: day.highlight ? [day.highlight.original] : [],
       story: memories.find((m) => m.dayIndex === index)?.story ?? null,
+      talkingPoints: (day.talkingPoints ?? []).map((p) => ({ ...p, opener: p.opener?.original ?? "" })),
+      asks: day.ask ? [{ what: day.ask.what, who: day.ask.who, quote: day.ask.quote.original }] : [],
+      familyContact: day.familyContact ?? null,
+      messageReply: parent.messages?.find((m) => m.dayIndex === index)?.reply.original ?? null,
     };
     const triage = day.triage ?? (reports.some((r) => r.missed && r.m.critical) ? missedImportant : calm);
     const endedAt = new Date(end).toISOString();
     addCall.run(callId, parent.id, date, parent.language, new Date(start).toISOString(), endedAt,
-      JSON.stringify(extraction), JSON.stringify(day.highlight ? [day.highlight] : []), JSON.stringify(triage));
+      JSON.stringify(extraction), JSON.stringify(day.highlight ? [day.highlight] : []), JSON.stringify(triage), JSON.stringify(day.talkingPoints ?? []));
     day.turns?.forEach((t, i, all) => {
       addTurn.run(callId, t.role, t.text, t.english, t.role === "parent" ? JSON.stringify(calm) : null, new Date(start + ((end - start) * i) / all.length).toISOString());
     });
@@ -285,10 +317,26 @@ function insertHistory(db: Db, now: Date, parent: SeedParent): void {
 
     // The app's own policy decides what these are, so a sample alert can never show something the app would not raise.
     for (const draft of alertsFor(triage, parent.calledAs)) {
-      const { detail, resolution } = day.alert ?? { detail: draft.detail, resolution: null };
+      const { detail, resolution, nextDay } = day.alert ?? { detail: draft.detail, resolution: null, nextDay: undefined };
+      const resolvedAt = (nextDay ? istInstant(addDays(date, 1), "12:30") : istInstant(date, "20:30")).toISOString();
       addAlert.run(`seed-alert-${callId}-${draft.kind}`, parent.id, callId, draft.kind, draft.severity, draft.title, detail, draft.probability,
-        day.highlight?.original ?? day.summary, day.highlight?.english ?? null, endedAt, resolution, resolution ? istInstant(date, "20:30").toISOString() : null);
+        day.highlight?.original ?? day.summary, day.highlight?.english ?? null, endedAt, resolution, resolution ? resolvedAt : null);
+      // As in the app: a call made because of an alert is a real call.
+      if (resolution === "called") addFamilyCall.run(parent.id, istDate(new Date(resolvedAt)), parent.childName, "alert", resolvedAt);
     }
+  });
+
+  days.forEach((day, index) => {
+    const date = dates[index]!, callId = `${parent.id}-${date}`, told = istInstant(date, parent.callTime).toISOString();
+    if (day.ask) addAsk.run(`seed-ask-${callId}`, parent.id, callId, day.ask.what, day.ask.who, day.ask.quote.original, day.ask.quote.english, told, day.ask.done ? istInstant(date, "20:30").toISOString() : null);
+    const contact = day.familyContact;
+    if (contact) addFamilyCall.run(parent.id, contact.when === "today" ? date : addDays(date, -1), contact.who, "parent_said", told);
+  });
+  for (const { dayIndex, who } of parent.familyCalls ?? []) addFamilyCall.run(parent.id, dates[dayIndex]!, who, "self", istInstant(dates[dayIndex]!, "20:45").toISOString());
+  parent.messages?.forEach((m, i) => {
+    const date = dates[m.dayIndex]!;
+    addMessage.run(`${parent.id}-message-${i + 1}`, parent.id, m.from, m.text, m.spoken, parent.language, istInstant(addDays(date, -1), "20:00").toISOString(),
+      `${parent.id}-${date}`, istInstant(date, parent.callTime).toISOString(), m.reply.original, m.reply.english);
   });
 
   memories.forEach((m, i) => {
@@ -300,14 +348,14 @@ function insertHistory(db: Db, now: Date, parent: SeedParent): void {
 
 /** Inserts the sample family. The caller owns the transaction. */
 function seed(db: Db, now: Date): void {
-  const addParent = db.prepare(`INSERT INTO parents (id,name,called_as,relation,age,city,child_name,child_city,child_timezone,language,voice,call_time,conditions,about)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const addParent = db.prepare(`INSERT INTO parents (id,name,called_as,relation,age,city,child_name,child_city,child_timezone,language,voice,phone,call_time,conditions,about)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   // 2 pm in Pune is 8:30 am in London. 1:30 pm in Chennai is 8 am, and after his lunch.
   addParent.run("sunita", "Sunita Sharma", "Amma", "Mother", 74, "Pune", "Rohan", "London", "Europe/London", "hinglish",
-    "shalini_enhi_companion", "14:00", "High blood pressure, type 2 diabetes",
+    "shalini_enhi_companion", "+91 00000 00006", "14:00", "High blood pressure, type 2 diabetes",
     "Retired school teacher. Grew up in Pune and slips into Marathi for old stories. Knits, sings abhangs, and is close to her neighbour Kulkarni Kaku. Widowed; her husband was Prakash.");
   addParent.run("raghavan", "Raghavan Iyer", "Appa", "Father-in-law", 78, "Chennai", "Rohan", "London", "Europe/London", "tamil",
-    "gokul_ta_narration", "13:30", "Irregular heartbeat (atrial fibrillation), early memory changes",
+    "gokul_ta_narration", "+91 00000 00007", "13:30", "Irregular heartbeat (atrial fibrillation), early memory changes",
     "Retired railway engineer; his first posting was in Madurai. Widower since 2022. Lives alone; Lakshmi comes in to cook. His daughter Anu is married to Rohan, and their son Aarav is nine. Loves Carnatic music and filter coffee. Walks on the beach road with his friend Mani.");
   const addContact = db.prepare("INSERT INTO contacts (id,parent_id,name,relation,phone) VALUES (?,?,?,?,?)");
   addContact.run("sunita-c1", "sunita", "Kulkarni Kaku", "Neighbour, next door", "+91 00000 00001");
@@ -316,8 +364,8 @@ function seed(db: Db, now: Date): void {
   addContact.run("raghavan-c2", "raghavan", "Dr. S. Lakshmanan", "Cardiologist", "+91 00000 00004");
   addContact.run("raghavan-c3", "raghavan", "Lakshmi", "Cook, comes at 7 am", "+91 00000 00005");
 
-  insertHistory(db, now, { id: "sunita", calledAs: "Amma", language: "hinglish", callTime: "14:00", medicines: SUNITA_MEDICINES, days: SUNITA_DAYS, memories: SUNITA_MEMORIES, rhythm: SUNITA_RHYTHM, visits: SUNITA_VISITS });
-  insertHistory(db, now, { id: "raghavan", calledAs: "Appa", language: "tamil", callTime: "13:30", medicines: RAGHAVAN_MEDICINES, days: RAGHAVAN_DAYS, memories: RAGHAVAN_MEMORIES, rhythm: RAGHAVAN_RHYTHM });
+  insertHistory(db, now, { id: "sunita", calledAs: "Amma", childName: "Rohan", language: "hinglish", callTime: "14:00", medicines: SUNITA_MEDICINES, days: SUNITA_DAYS, memories: SUNITA_MEMORIES, rhythm: SUNITA_RHYTHM, visits: SUNITA_VISITS, familyCalls: [{ dayIndex: 3, who: "Rohan" }, { dayIndex: 12, who: "Rohan" }] });
+  insertHistory(db, now, { id: "raghavan", calledAs: "Appa", childName: "Rohan", language: "tamil", callTime: "13:30", medicines: RAGHAVAN_MEDICINES, days: RAGHAVAN_DAYS, memories: RAGHAVAN_MEMORIES, rhythm: RAGHAVAN_RHYTHM, messages: RAGHAVAN_MESSAGES });
 }
 
 /** Fills an empty database with two made-up parents and 14 days each. Returns false if it already has data. */

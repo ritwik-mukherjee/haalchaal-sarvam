@@ -55,15 +55,21 @@ describe("a score and its words come from the same call", () => {
 });
 
 describe("alerts", () => {
-  it("three rehearsals show one alert of each kind with a count, and one click clears that kind", async () => {
+  it("three rehearsals show one alert of each kind with a count, and one real call answers them all", async () => {
     const w = world();
     for (let run = 0; run < 3; run++) await w.end(await w.play("missed-bp"));
     const open = (await w.dashboard()).openAlerts;
     expect(open.map((a) => [a.title, a.count])).toEqual([["Call Amma now", 3], ["Important medicine missed", 3]]);
     await w.api("POST", `/alerts/${open[0]!.id}/resolve`, { resolution: "called" });
-    expect((await w.dashboard()).openAlerts.map((a) => a.title)).toEqual(["Important medicine missed"]); // as e2e/run.ts:80-81 expects
+    expect((await w.dashboard()).openAlerts).toEqual([]);
     const all = (await w.api<StoredAlert[]>("GET", "/parents/sunita/alerts")).body;
     expect(all.filter((a) => a.kind === "emergency").every((a) => a.resolution === "called")).toBe(true);
+  });
+  it("reading an alert answers only its own kind", async () => {
+    const w = world();
+    await w.end(await w.play("missed-bp"));
+    await w.api("POST", `/alerts/${(await w.dashboard()).openAlerts[0]!.id}/resolve`, { resolution: "reviewed" });
+    expect((await w.dashboard()).openAlerts.map((a) => a.title)).toEqual(["Important medicine missed"]);
   });
   it("a second answer never overwrites the first", async () => {
     const w = world();

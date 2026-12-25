@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS parents (
   child_timezone TEXT NOT NULL,
   language TEXT NOT NULL,
   voice TEXT NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',   -- the parent's own number
   call_time TEXT NOT NULL,          -- HH:MM in India
   conditions TEXT NOT NULL DEFAULT '',
   about TEXT NOT NULL DEFAULT ''    -- context for the voice agent
@@ -56,7 +57,8 @@ CREATE TABLE IF NOT EXISTS calls (
   ended_at TEXT,
   extraction TEXT,                  -- JSON CallExtraction from sarvam-105b
   highlights TEXT,                  -- JSON [{original, english}]
-  triage TEXT                       -- JSON final Triage from sarvam-prism
+  triage TEXT,                      -- JSON final Triage from sarvam-prism
+  talking_points TEXT NOT NULL DEFAULT '[]' -- JSON [{topic, why, opener: {original, english}}]
 );
 CREATE INDEX IF NOT EXISTS calls_by_day ON calls(parent_id, date);
 CREATE TABLE IF NOT EXISTS turns (
@@ -115,8 +117,47 @@ CREATE TABLE IF NOT EXISTS memories (
   language TEXT NOT NULL,
   original TEXT NOT NULL,
   translations TEXT NOT NULL DEFAULT '{}',  -- JSON {code: text}
+  voice_turn_ids TEXT NOT NULL DEFAULT '[]', -- JSON array of turns with the parent's own voice
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS turn_audio (  -- the parent's own voice, never a made-up one
+  turn_id INTEGER PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  audio BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS asks (
+  id TEXT PRIMARY KEY,
+  parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+  call_id TEXT REFERENCES calls(id) ON DELETE SET NULL,
+  what TEXT NOT NULL,
+  who TEXT NOT NULL DEFAULT '',
+  quote TEXT NOT NULL,
+  quote_english TEXT,
+  created_at TEXT NOT NULL,
+  done_at TEXT
+);
+CREATE TABLE IF NOT EXISTS family_calls (  -- real calls between the family and the parent
+  parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,               -- the day in India
+  who TEXT NOT NULL COLLATE NOCASE,
+  source TEXT NOT NULL CHECK (source IN ('self','parent_said','alert')),
+  created_at TEXT NOT NULL,
+  UNIQUE (parent_id, date, who)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+  from_name TEXT NOT NULL,
+  text TEXT NOT NULL,               -- as the family typed it
+  spoken TEXT,                      -- null when there is no translation
+  language TEXT NOT NULL,           -- the language of spoken
+  created_at TEXT NOT NULL,
+  call_id TEXT REFERENCES calls(id) ON DELETE SET NULL,
+  delivered_at TEXT,
+  reply TEXT,
+  reply_english TEXT
+);
+CREATE INDEX IF NOT EXISTS messages_by_parent ON messages(parent_id, created_at);
 CREATE TABLE IF NOT EXISTS prescriptions (
   id TEXT PRIMARY KEY,
   parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE,

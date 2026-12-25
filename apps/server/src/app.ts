@@ -1,23 +1,24 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import {
-  differentPatient, LANGUAGE_IDS, LANGUAGES, MODELS, type PrescriptionScan, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, SLOTS, TRANSLATE_TARGETS,
+  DEMO_MESSAGES, differentPatient, LANGUAGE_IDS, LANGUAGES, MODELS, type PrescriptionScan, resolveVoice, SarvamCallError, SCENARIOS, type SarvamClient, SLOTS, TRANSLATE_TARGETS,
 } from "@haalchaal/sarvam";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { CallService, describeSarvamFailure, findMedicine, type Log, SILENT, type TurnInput } from "./calls.ts";
+import { ABANDONED_AFTER_MS, CallService, describeSarvamFailure, familyName, findMedicine, type Log, SILENT, type TurnInput } from "./calls.ts";
 import { ROOT } from "./config.ts";
 import type { Db } from "./db.ts";
+import { familySummary, MOOD_DAYS } from "./family.ts";
 import { HttpError } from "./http-error.ts";
 import { THRESHOLDS } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
 import { addDays, istDate } from "./time.ts";
 import { drift } from "./trend.ts";
-import type { AlertEvent, Dashboard, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
+import type { AlertEvent, Dashboard, FamilyCalls, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
 
 const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
 /** The names this computer answers to. The server also listens on 127.0.0.1 only (main.ts). */
@@ -42,6 +43,7 @@ const parentBody = z.object({
   childTimezone: z.string("Choose a time zone.").refine((tz) => { try { Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }, "Choose a time zone from the list."),
   language: z.enum(LANGUAGE_IDS, "Choose one of the 11 languages."), voice: z.string("Choose a voice."),
   callTime: z.string("Enter a time.").regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time such as 14:00."),
+  phone: text(30).optional(),
   conditions: text(400), about: text(1200),
   contacts: z.array(z.object({ name: required(80), relation: text(80), phone: required(30) }), "Send the contacts as a list.").max(8, "Keep to eight contacts or fewer."),
 });
@@ -57,10 +59,12 @@ const FIELD: Record<string, string> = {
   name: "Name", calledAs: "What the family calls them", relation: "Relation", age: "Age", city: "City", childName: "Your name", childCity: "Your city",
   childTimezone: "Your time zone", language: "Language", voice: "Voice", callTime: "Call time", conditions: "Health conditions", about: "Things to know",
   contacts: "Emergency contacts", phone: "Phone", dosage: "Dose", purpose: "What it is for", slots: "Time of day", food: "Food", critical: "Important",
-  durationDays: "Number of days", medicines: "Medicines", text: "What was said", resolution: "Answer", target: "Language", sampleId: "Sample", aliases: "Also called",
+  durationDays: "Number of days", medicines: "Medicines", text: "What was said", resolution: "Answer", target: "Language", sampleId: "Sample", aliases: "Also called", from: "From", who: "Who called",
 };
 /** ["contacts", 0, "phone"] reads "Emergency contacts, row 1, Phone". */
 const fieldName = (path: PropertyKey[]) => path.map((part) => (typeof part === "number" ? `row ${part + 1}` : FIELD[String(part)] ?? String(part))).join(", ");
+const messageBody = z.object({ from: required(60), text: required(280) });
+const familyCallBody = z.object({ who: required(60).optional() });
 const medicineBody = z.object({ ...medicineFields, aliases: aliases.default([]) });
 const medicinePatch = z.object({ ...medicineFields, aliases }).partial();
 const confirmBody = z.object({ medicines: z.array(z.object({ ...medicineFields, aliases: aliases.default([]), durationDays: z.number().int().min(1).max(3650).nullable() })).min(1).max(30) });
@@ -81,6 +85,9 @@ async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.outpu
   }
   return parsed.data;
 }
+
+/** A recording's type as it is served back. Only the plain form of what the browser said is kept. */
+const recordingType = (type: string) => /^(?:audio|video)\/[\w.+-]+(?:;\s*codecs=[\w.,-]+)?/.exec(type)?.[0] ?? "audio/webm";
 
 /** Goes by the file's own bytes, since names and MIME types can be wrong. */
 function documentType(bytes: Uint8Array): string | null {
@@ -116,6 +123,10 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
   const listeners = new Set<(event: AlertEvent) => void>();
   const calls = new CallService(repo, sarvam, now, log, (event) => { for (const tell of listeners) tell(event); });
   if (sweepOnBoot) void calls.sweep();
+  const family = (parentId: string): FamilyCalls => {
+    const today = istDate(now());
+    return familySummary(repo.familyCalls(parentId), repo.moods(parentId, addDays(today, 1 - MOOD_DAYS), today), today);
+  };
   const app = new Hono().basePath("/api");
 
   // One line per request, with an id that is also sent back, so a failure in the browser can be found in the terminal.
@@ -169,9 +180,9 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
 
   app.get("/parents", (c) => c.json(repo.parents()));
   app.put("/parents/:id", async (c) => {
-    const { id } = repo.parent(c.req.param("id"));
+    const { id, phone } = repo.parent(c.req.param("id"));
     const input = await body(c, parentBody);
-    return c.json(repo.saveParent({ ...input, id, voice: resolveVoice(input.language, input.voice).id }));
+    return c.json(repo.saveParent({ ...input, id, voice: resolveVoice(input.language, input.voice).id, phone: input.phone ?? phone }));
   });
   app.get("/parents/:id/dashboard", (c) => {
     const parent = repo.parent(c.req.param("id"));
@@ -188,6 +199,10 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
       openAlerts: repo.openAlerts(parent.id),
       safety: { turns: heard.length, unchecked: heard.filter((t) => t.triage === null).length, reviewed: latestCall !== null && latestCall.triage !== null },
       latestCall,
+      talkingPoints: repo.talkingPoints(parent.id),
+      openAsks: repo.openAsks(parent.id),
+      family: family(parent.id),
+      messages: repo.messages(parent.id, 5),
     } satisfies Dashboard);
   });
   app.get("/parents/:id/trends", (c) => {
@@ -195,6 +210,35 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const days = z.coerce.number().int().min(7).max(90).catch(14).parse(c.req.query("days"));
     const trend = repo.trends(parent.id, istDate(now()), days);
     return c.json({ days: trend, direction: { mood: drift(trend.map((d) => d.mood)), memory: drift(trend.map((d) => d.memory)) } } satisfies Trends);
+  });
+
+  // The family's side: real calls, things asked for, and messages to read out
+
+  app.post("/parents/:id/family-calls", async (c) => {
+    const parent = repo.parent(c.req.param("id"));
+    const { who } = c.req.header("content-type")?.includes("json") ? await body(c, familyCallBody) : {};
+    const at = now();
+    repo.logFamilyCall(parent.id, istDate(at), familyName(who ?? parent.childName, parent), "self", at.toISOString());
+    return c.json(family(parent.id), 201);
+  });
+  app.delete("/parents/:id/family-calls", (c) => {
+    const { id } = repo.parent(c.req.param("id"));
+    repo.undoFamilyCall(id, istDate(now()));
+    return c.json(family(id));
+  });
+  app.post("/asks/:id/done", (c) => c.json(repo.finishAsk(c.req.param("id"), now().toISOString())));
+  app.get("/parents/:id/messages", (c) => c.json(repo.messages(repo.parent(c.req.param("id")).id)));
+  app.get("/parents/:id/messages/presets", (c) => {
+    const { id, language } = repo.parent(c.req.param("id"));
+    return c.json((DEMO_MESSAGES[id] ?? []).map((m) => ({ from: m.from, text: m.text, spoken: LANGUAGES[m.language].code === LANGUAGES[language].code ? m.spoken : null })));
+  });
+  app.post("/parents/:id/messages", async (c) => {
+    const { id } = repo.parent(c.req.param("id"));
+    return c.json(await calls.sendMessage(id, await body(c, messageBody)), 201);
+  });
+  app.delete("/parents/:id/messages/:messageId", (c) => {
+    repo.deleteMessage(repo.parent(c.req.param("id")).id, c.req.param("messageId"));
+    return c.json({ ok: true });
   });
 
   // Medicines
@@ -227,6 +271,7 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const input = await body(c, z.object({ parentId: z.string(), scenarioId: z.string().nullish() }));
     return c.json(await calls.start(input.parentId, input.scenarioId ?? null), 201);
   });
+  app.get("/parents/:id/live", (c) => c.json(repo.liveCall(repo.parent(c.req.param("id")).id, new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString())));
   app.get("/calls/:id", (c) => {
     const id = c.req.param("id");
     return c.json({ call: repo.record(id), turns: repo.turns(id) });
@@ -239,10 +284,23 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     if (!(audio instanceof File) || !/^(audio|video)\//.test(audio.type)) throw new HttpError(415, "That is not an audio recording.");
     if (audio.size < 1000) throw new HttpError(422, "That recording was too short to hear. Hold on a little longer.");
     return c.json(await calls.takeTurn(c.req.param("id"), {
-      kind: "audio", audio: new Uint8Array(await audio.arrayBuffer()), mimeType: audio.type, ...(typeof hint === "string" && hint.trim() ? { hint: hint.slice(0, 2000) } : {}),
+      kind: "audio", audio: new Uint8Array(await audio.arrayBuffer()), mimeType: recordingType(audio.type), ...(typeof hint === "string" && hint.trim() ? { hint: hint.slice(0, 2000) } : {}),
     }));
   });
   app.post("/calls/:id/end", async (c) => c.json(await calls.end(c.req.param("id"))));
+
+  // The parent's own voice
+
+  app.get("/turns/:id/audio", (c) => {
+    const { mime, audio } = repo.recording(Number(c.req.param("id")) || 0);
+    const headers = { "content-type": mime, "cache-control": "private", "accept-ranges": "bytes", "x-content-type-options": "nosniff" };
+    // Safari plays audio only from a server that can send a part of it.
+    const range = /^bytes=(\d+)-(\d*)$/.exec(c.req.header("range") ?? "");
+    const from = Number(range?.[1]), to = Math.min(range?.[2] ? Number(range[2]) : Infinity, audio.length - 1);
+    if (!range || from > to) return c.body(audio, 200, headers);
+    return c.body(audio.slice(from, to + 1), 206, { ...headers, "content-range": `bytes ${from}-${to}/${audio.length}` });
+  });
+  app.delete("/parents/:id/recordings", (c) => c.json({ deleted: repo.deleteRecordings(repo.parent(c.req.param("id")).id) }));
 
   // Alerts
 
@@ -251,6 +309,8 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const { resolution } = await body(c, z.object({ resolution: z.enum(["reviewed", "called"]) }));
     return c.json(repo.resolveAlert(c.req.param("id"), resolution, now().toISOString()));
   });
+
+  app.post("/alerts/:id/reopen", (c) => c.json(repo.reopenAlert(c.req.param("id"))));
 
   /** Tells an open page about a new or stronger alert at once. It carries the title and no other health detail. */
   app.get("/events", (c) => streamSSE(c, async (stream) => {
