@@ -1,56 +1,61 @@
 # HaalChaal हालचाल
 
-**A daily check-in call for your parents, in their own language. A calm dashboard for you, wherever you live.**
+**A daily check-in call for your parents, in their own language. And a reason for you to ring them.**
 
 Built for the Sarvam Year-End Hackathon, in the **Call Family More** track.
 
-![A live call. Amma says she feels dizzy, and the triage panel shows an 84% chance of a medical emergency.](docs/call.png)
+![A scripted demo call. Amma says she feels dizzy, and the triage panel turns red with "Call Amma now". The numbers are simulated.](docs/call.png)
 
 ## The problem
 
 You ask "sab theek hai?" and the answer is always "haan, sab theek hai". Then you find out weeks later about the missed BP tablets, the skipped lunches, or the question that got asked twice.
 
-HaalChaal makes the call you can't always make. It chats with your parent in Hindi, Marathi, Tamil or eight other languages, listens for what matters, and tells you only when you are needed. It also keeps the stories they tell along the way.
+HaalChaal chats with your parent every day in Hindi, Marathi, Tamil or eight other languages. It listens for what matters and tells you when you are needed. The rest of the time it gives you something better to talk about: the story she told, the sweater she is knitting, the concert he is going to.
 
-It is there to help you call more, not less. Every alert ends in the same button: **I called Amma**.
+## Why it fits Call Family More
 
-## Try it in two minutes
+- **The main button is "Call Amma".** Not "start the AI".
+- **Before you call.** Three things to ask about, in her language, with English letters if you can't read the script.
+- **Promises become to-dos.** If Appa is told someone will ask Aarav to ring, that appears on your list.
+- **Messages travel both ways.** Type "Thatha, I scored a goal". The companion says it in Tamil and brings back his answer.
+- **It counts the calls you make**, not the calls the AI makes.
 
-You need Node 22.13 or newer.
+## Try it
+
+You need Node 22.22 or newer, 24, or 26.
 
 ```bash
 npm install
 npm start
 ```
 
-Open <http://localhost:8788>. With no API key it runs in **Demo Mode**: scripted calls, simulated decisions, and your browser's own voice. The database creates and fills itself.
+Open <http://localhost:8788>, or <http://localhost:8788/tour> for the guided tour: the parent's phone and the dashboard, side by side.
 
-### Go live with Sarvam
+With no key it runs in **Demo Mode**. To go live:
 
 ```bash
 cp .env.example .env      # paste your key from https://indus.sarvam.ai
-npm run check:live        # calls every model once and prints the result
+npm run check:live        # calls every model and voice, and prints the result
 npm start
 ```
 
-The banner at the top turns green and says **Live**. For development, `npm run dev` serves the web app on port 5178 and the API on 8788.
+## What is real today
 
-## How Sarvam is used
-
-| Model | What it does here | Why it matters |
+| | Demo Mode (no key) | Live Mode (with a Sarvam key) |
 |---|---|---|
-| `saaras:v4` | Hears the parent, in `codemix` mode | Keeps "BP" and "tablet" in English and the rest in native script. The parent's medicine names go in as `keyterms`, so they are recognised. |
-| `sarvam-prism` | Answers five typed questions on every turn | Gives calibrated probabilities instead of text to parse. Alerts are thresholds on those numbers. |
-| `sarvam-105b-conversations` | Holds the conversation | Warm, short replies, steered by what Prism just decided. |
-| `bulbul:v4-flash` | Speaks, with a voice for each language | Pace 0.92, a little slower for older ears. |
-| `sarvam-105b` | Writes up the finished call | Medicines, meals, mood, recall, a summary and any story, as validated JSON. |
-| `sarvam-vision-v1` | Reads prescriptions and medicine strips | Understands `1-0-1` dosing and fills the daily schedule. |
-| `mayura:v1` | Translates calls and stories into English | The original and the translation sit side by side. |
-| `sarvam-translate:v1` | Covers the other scheduled languages | Lets a story be read in all 22. |
+| Hearing | Your browser's speech recognition, or typing | `saaras:v4` |
+| Speaking | Your browser's voice, if it has one | `bulbul:v4-flash` |
+| Replies | Prepared lines, chosen by a small word list | `sarvam-105b-conversations` |
+| Safety decisions | Simulated numbers, labelled as such | `sarvam-prism` |
+| Call write-up | Built from the scripted lines | `sarvam-105b` |
+| Prescriptions | The three bundled samples only | `sarvam-vision-v1` |
+| Translation | The bundled lines only | `mayura:v1`, `sarvam-translate:v1` |
 
-Everything goes through the official `sarvamai` SDK, wrapped in [`packages/sarvam`](packages/sarvam/src/live.ts).
+**Status on 25 December 2026.** Live Mode is complete and tested through the real `sarvamai` SDK with only the network replaced. It has not yet completed a call against Sarvam's servers, because no key was available during the build.
 
-### Prism decides first
+**Languages.** The prepared lines were drafted and cross-checked by AI. They have not been read by native speakers yet. [The review sheet](docs/LANGUAGE_REVIEW.md) is ready for them.
+
+## Prism decides first
 
 Most voice agents ask one large model to be kind *and* spot an emergency. HaalChaal separates the two:
 
@@ -58,86 +63,58 @@ Most voice agents ask one large model to be kind *and* spot an emergency. HaalCh
 flowchart LR
   A([Parent speaks]) --> B[saaras:v4<br/>hears]
   B --> C[sarvam-prism<br/>judges]
-  C -->|over a threshold| D[(Alert saved)]
-  C -->|steers the reply| E[sarvam-105b-conversations<br/>answers]
-  E --> F[bulbul:v4-flash<br/>speaks]
-  E --> G[mayura:v1<br/>translates]
-  F --> A
+  C -->|over a line| D[(Alert saved<br/>and sent to the dashboard)]
+  C -->|steers| E[sarvam-105b-conversations<br/>answers]
+  E --> F[sarvam-prism<br/>checks the reply]
+  F -->|safe| G[bulbul:v4-flash<br/>speaks]
+  F -->|not safe| H[A prepared line] --> G
+  G --> A
 ```
 
-- **The alert is saved before the reply is written.** If the conversation model fails at the worst moment, the family still gets the alert, and the parent still hears a prepared safe line.
-- **The decision shapes the reply.** At a high emergency probability, the conversation model is told to ask them to sit down, not to change the subject.
-- **Thresholds are uneven on purpose.** A critical alert needs only 50%, because a false alarm costs one phone call. See [`policy.ts`](apps/server/src/policy.ts).
-- **All three question types are used in one request:** `noul` for yes or no, `score` for ordered levels, `choice` for what to do. See [`prism.ts`](packages/sarvam/src/prism.ts).
+- **The alert is saved before the reply is written.** If the conversation model fails at the worst moment, the family still gets it, and the parent still hears a safe line.
+- **Prism checks the companion too.** A reply that sounds like dosing advice, makes light of a symptom or asks for money is never spoken.
+- **It watches for scams.** Pressure for money or an OTP is an urgent alert.
+- **Missing is not safe.** If Prism does not answer, the screen says nothing was checked.
+- **It knows what does not count.** "I'm not dizzy", a story from 1972 and a neighbour's chest pain should not raise an emergency. 157 labelled sentences test this in Demo Mode, and `npm run check:live` runs the same set through the real Prism.
 
-When the call ends:
-
-```mermaid
-flowchart LR
-  H([Call ends]) --> I[sarvam-105b<br/>writes it up]
-  I --> J[sarvam-prism<br/>reviews the whole call]
-  I --> K[mayura:v1<br/>translates the story]
-  J --> L[(SQLite)]
-  K --> L
-  L --> M[Today, Trends, Alerts, Memories]
-```
+Every model, endpoint and setting is in [docs/SARVAM.md](docs/SARVAM.md).
 
 ## What's inside
 
-| | |
-|---|---|
-| ![Today](docs/today.png) **Today.** How your parent is, in one sentence. | ![Scanner](docs/scan.png) **Prescription scanner.** Nothing is added until you check it. |
-| ![Memories](docs/memories.png) **Memories.** Their stories, in their words. | **Also:** 14-day trends, an alert feed, and a profile with 11 languages and their Bulbul voices. |
+- **The parent's phone** (`/p/sunita`): one button, very large type, only their own language, and no scores.
+- **Today**: how they are in one sentence, then what to ask, what they asked for, and your calls.
+- **The call**: transcript in both languages with Prism's six answers after every line.
+- **Memories**: their stories in their words, and in their own recorded voice when they told it by microphone.
+- **Medicines**: a prescription scanner that adds nothing until you check it.
+- **Trends**: fourteen days you can read, not only chart.
 
 ```
 apps/web          React 19, Vite, Tailwind v4, Recharts
 apps/server       Hono, SQLite through node:sqlite, the call pipeline and alert policy
 packages/sarvam   Typed Sarvam client: live, and a Demo Mode with the same interface
-e2e               Browser tests and the live key check
+e2e               Browser flows and the live key check
 ```
 
-## Two-minute demo script
-
-1. **0:00, Today.** "This is Rohan in London, checking on Amma in Pune. One sentence tells him how she is."
-2. **0:15, Call.** Play **Amma forgot her BP pill and feels dizzy**. "Watch the panel on the right. That's Sarvam Prism, answering five questions after every line."
-3. **0:35.** She forgets the tablet. *Missed an important medicine* jumps to 96%. "The companion reassures her and says not to take two together. Prism's decision steered that."
-4. **0:50.** She feels dizzy. The panel turns red. "The alert is already on Rohan's dashboard, and the call is still going."
-5. **1:05, End call.** "Sarvam 105B writes it up." Open the dashboard: **Call Amma now**.
-6. **1:20, Call.** Play the **1972 Pune monsoon story**, in Marathi. End the call after the story and open **Memories**. "Bulbul can read it back. Mayura has translated it."
-7. **1:40, Medicines.** Click a sample prescription. "Sarvam Vision reads 1-0-1, Rohan checks it, and the companion will ask about it tomorrow."
-8. **1:55.** "HaalChaal. So the next time you ask how they are, you already know, and you can just talk."
-
-In Live Mode, the parent's lines in these calls are spoken by Bulbul and then transcribed by Saaras, so one click runs the whole pipeline. You can also hold a real conversation with your microphone.
+More: [architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md), [development](docs/DEVELOPMENT.md).
 
 ## Safety and honesty
 
-- **Not a medical device.** Mood and recall scores are estimates from conversation. The companion never suggests medicines or doses.
-- **Demo Mode says so.** Results are labelled as simulated, no latency is invented, and it won't pretend to read your own prescription.
-- **Missing is not safe.** If Prism doesn't answer, the screen says nothing was checked. It never shows a zero.
-- **Quotes are checked.** A quote in the summary is dropped if the parent never said it.
-- **Private by default.** Data stays in a local SQLite file. In Live Mode, audio, text and scans go to Sarvam. There is no login, so the server accepts connections from this computer only.
+- **Not a medical device.** Mood and recall scores are estimates from conversation.
+- **It says what it is.** The companion opens by saying it is a computer helper calling for you.
+- **No cloned voices.** Copying a family member's voice is how older people get defrauded.
+- **Quotes are checked.** Words the parent did not say are dropped.
+- **Private by default.** Data and recordings stay in a local file. In Live Mode, audio, text, scans and the profile go to Sarvam. There is no login, so the server answers this computer only.
+- **Not built yet:** a phone line, automatic scheduling, and alerts by SMS or push. Alerts reach an open dashboard.
 - **Everyone in the sample data is made up.**
-
-### Not built yet
-
-- Calls start in the browser. There is no phone line or automatic scheduling, so the saved call time is only a note.
-- Alerts appear on the dashboard. They are not sent by SMS, email or push.
 
 ## Tests
 
 ```bash
 npm run check        # types, lint, unit and API tests, build
-npm run e2e          # 8 browser flows with accessibility checks (needs Google Chrome)
+npm run e2e          # browser flows with accessibility checks (needs Google Chrome)
 npm run check:live   # every Sarvam model, with your key
 ```
 
-The live client is tested through the real SDK with only the network replaced, so paths, headers, bodies and response handling are all checked.
+## Licence
 
-## Submission checklist
-
-- [ ] Add a key and run `npm run check:live`
-- [ ] Make the GitHub repo public and push
-- [ ] Record the two-minute demo in Live Mode
-- [ ] Commit every day until 29 December
-- [ ] Post about it and tag Sarvam
-- [ ] Submit to the **Call Family More** track before 12:00 AM IST on 30 December
+[MIT](LICENSE). Third-party material is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
