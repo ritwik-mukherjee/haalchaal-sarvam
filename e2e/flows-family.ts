@@ -117,9 +117,9 @@ export function familySteps({ url, open, audit }: Tools): [string, (browser: Bro
       await page.getByRole("button", { name: "Edit Shelcal" }).click();
       await audit(page, "desktop-medicine-edit");
       await page.getByLabel("Also called").fill("Calcium, हड्डी वाली गोली");
-      await page.getByLabel("Afternoon").uncheck();
+      await page.locator("label.chip", { hasText: "Afternoon" }).click();
       await page.getByRole("alert").getByText("Choose a time of day first").waitFor();
-      await page.getByLabel("Night").check();
+      await page.locator("label.chip", { hasText: "Night" }).click();
       await page.getByRole("button", { name: "Save medicine" }).click();
       await page.getByText("Shelcal is saved.").waitFor();
       await page.getByText("हड्डी वाली गोली").waitFor();

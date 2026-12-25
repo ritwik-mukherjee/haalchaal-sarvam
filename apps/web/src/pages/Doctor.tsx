@@ -61,7 +61,7 @@ function Sheet({ data, parent }: { data: DoctorData; parent: Parent }) {
 
       <Part title="Medicines" note={`As ${calledAs} told it on check-in calls. Nobody counted the tablets.`}>
         {sheet.medicines.length ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Medicines table">
             <table className="mt-1 w-full text-left">
               <thead><tr className={cx("text-sm", FAINT)}>{["Medicine", "When", "Said taken", "Said missed"].map((h) => <th key={h} scope="col" className="py-1 pr-4 font-normal">{h}</th>)}</tr></thead>
               <tbody>

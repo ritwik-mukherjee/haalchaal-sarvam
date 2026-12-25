@@ -175,7 +175,7 @@ function ProfileForm({ parent }: { parent: Parent }) {
         <h2 ref={contacts} tabIndex={-1} className="text-2xl">Emergency contacts</h2>
         <ul className="mt-4 space-y-4">
           {form.contacts.map((c, i) => (
-            <li key={i} role="group" aria-label={c.name || `Contact ${i + 1}`} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <li key={i} aria-label={c.name || `Contact ${i + 1}`} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
               <Label label="Name"><input className="field" maxLength={80} {...NOT_BLANK} value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} /></Label>
               <Label label="Relation"><input className="field" maxLength={80} value={c.relation} onChange={(e) => setContact(i, { relation: e.target.value })} /></Label>
               <Label label="Phone"><input className="field" type="tel" maxLength={30} {...NOT_BLANK} value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} /></Label>

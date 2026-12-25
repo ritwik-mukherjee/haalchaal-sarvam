@@ -52,7 +52,7 @@ function TwoWeeks({ parentId, calledAs }: { parentId: string; calledAs: string }
       {weeks.map((week) => (
         <div key={week[0]} className="grid grid-cols-7 gap-1.5">
           {week.map((d) => (
-            <span key={d} title={day(d)} className={cx("grid h-8 place-items-center rounded-full text-sm tabular-nums", spoke.has(d) ? "bg-terracotta font-semibold text-white" : d > today ? "text-soft/70" : "bg-shell/70 text-soft", d === today && "ring-2 ring-ink ring-offset-2 ring-offset-paper")}>
+            <span key={d} title={day(d)} className={cx("grid h-8 place-items-center rounded-full text-sm tabular-nums", spoke.has(d) ? "bg-terracotta font-semibold text-white" : d > today ? "text-soft" : "bg-shell/70 text-soft", d === today && "ring-2 ring-ink ring-offset-2 ring-offset-paper")}>
               {Number(d.slice(8))}
             </span>
           ))}

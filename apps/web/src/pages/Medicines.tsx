@@ -185,7 +185,7 @@ function ReviewRow({ r, onChange }: { r: Row; onChange: (patch: Partial<Row>) =>
   const frequency = frequencyNote(r);
   const unsure = r.confidence === null || r.confidence < 0.9;
   return (
-    <li role="group" aria-label={r.name.trim() || r.readAs} className={cx("rounded-xl border border-line p-4", r.include ? "bg-white" : "bg-paper")}>
+    <li aria-label={r.name.trim() || r.readAs} className={cx("rounded-xl border border-line p-4", r.include ? "bg-white" : "bg-paper")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label className="flex min-h-11 items-center gap-2.5 text-lg font-semibold"><input type="checkbox" className="size-5 accent-terracotta" checked={r.include} onChange={(e) => onChange({ include: e.target.checked })} />{r.name.trim() || r.readAs}</label>
         <span className={cx("rounded-full px-2.5 text-sm", unsure ? "bg-saffron text-ink" : "bg-forest-wash")}>{r.confidence === null ? "Check closely, not scored" : `${unsure ? "Check closely, " : ""}${percent(r.confidence)} sure`}</span>

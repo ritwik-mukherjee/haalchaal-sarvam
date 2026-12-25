@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { familySteps } from "./flows-family.ts";
 
-const PORT = "8789"; // not 8788, so a running dev server is left alone
+// E2E_PART=2/4 runs the second quarter of the flows, with its own port and database, so parts can run side by side.
+const [PART, PARTS] = (process.env.E2E_PART ?? "1/1").split("/").map(Number) as [number, number];
+const PORT = String(8788 + PART); // not 8788, so a running dev server is left alone
 const URL = `http://localhost:${PORT}`;
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const SHOTS = process.env.E2E_SHOTS;
@@ -32,8 +34,23 @@ async function serve(): Promise<ChildProcess> {
   throw new Error("The server did not start.");
 }
 
+/** A stand-in for the computer's one speech voice, so parts can run side by side and nobody has to listen to them. */
+// Plain script text, because tsx adds helpers to functions that a page does not have.
+const QUIET_VOICE = `
+  const voices = ["hi-IN", "ta-IN"].map((lang) => ({ lang, name: lang, voiceURI: lang, localService: true, default: false }));
+  window.SpeechSynthesisUtterance = class extends EventTarget {
+    constructor(text = "") { super(); this.text = text; }
+  };
+  const fire = (u, type) => { u["on" + type]?.(new Event(type)); u.dispatchEvent(new Event(type)); };
+  Object.defineProperty(window, "speechSynthesis", { value: Object.assign(new EventTarget(), {
+    speaking: false, pending: false, paused: false, getVoices: () => voices, cancel() {}, pause() {}, resume() {},
+    speak(u) { setTimeout(() => fire(u, "start"), 10); setTimeout(() => fire(u, "end"), 250); },
+  }) });
+`;
+
 async function open(browser: Browser, width: number, height: number): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+  await page.addInitScript(QUIET_VOICE);
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !expected.some((e) => e.test(m.text()))) problems.push(`console: ${m.text()}`); });
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
   return page;
@@ -63,21 +80,20 @@ async function say(page: Page, text: string, wait = true) {
   await page.getByLabel("Type what you would say").fill(text);
   await page.getByRole("button", { name: "Send" }).click();
   if (!wait) return;
-  await page.getByLabel("Conversation").getByText(text).waitFor();
+  await page.getByLabel("Conversation").getByText(text, { exact: true }).first().waitFor();
   await page.getByText("Your turn, Amma").waitFor({ timeout: 30_000 });
 }
 
 const steps: [string, (browser: Browser) => Promise<void>][] = [
-  ["every page is accessible and fits, on desktop and phone", async (browser) => {
-    for (const [size, w, h] of [["desktop", 1360, 900], ["phone", 360, 780]] as const) {
+  ...([["desktop", 1360, 900], ["phone", 360, 780]] as const).map(([size, w, h]): [string, (browser: Browser) => Promise<void>] =>
+    [`every page is accessible and fits, on a ${size}`, async (browser) => {
       const page = await open(browser, w, h);
       for (const path of PAGES) {
         await page.goto(URL + path, { waitUntil: "networkidle" });
         await audit(page, `${size}-${path.slice(1) || "today"}`);
       }
       await page.close();
-    }
-  }],
+    }]),
   ["the dizziness call raises an alert, updates the dashboard, and can be resolved", async (browser) => {
     const page = await open(browser, 1360, 900);
     await page.goto(`${URL}/call`);
@@ -197,7 +213,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.getByRole("button", { name: "End call" }).click();
     await page.getByRole("heading", { name: "Call summary" }).waitFor();
     const card = page.getByRole("article").filter({ hasText: "Urgent" });
-    await card.getByText("call 108 for an ambulance").waitFor();
+    await card.getByText("108 is an ambulance").waitFor();
     assert.match(await card.innerText(), /in Pune, .* for you/);
     await card.getByRole("button", { name: "I called Amma" }).click();
     await card.getByText("You called Amma").waitFor();
@@ -318,7 +334,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
   }],
   ["a page that fails to load leaves the rest of the app standing", async (browser) => {
     const page = await open(browser, 1360, 900);
-    expected.push(/dynamically imported module/);
+    expected.push(/dynamically imported module|ERR_FAILED|Failed to load resource/);
     await page.route("**/assets/Trends-*.js", (route) => route.abort());
     await page.goto(URL);
     await page.getByRole("link", { name: "Trends" }).click();
@@ -332,7 +348,8 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
 const server = await serve();
 const browser = await chromium.launch({ channel: "chrome" });
 let failed = 0;
-for (const [name, run] of steps) {
+const mine = steps.filter((_, i) => i % PARTS === PART - 1);
+for (const [name, run] of mine) {
   const before = problems.length;
   const error = await run(browser).then(() => null, (e: Error) => e);
   const found = problems.slice(before);
@@ -344,5 +361,5 @@ for (const [name, run] of steps) {
 await browser.close();
 server.kill();
 rmSync(temp, { recursive: true, force: true });
-console.log(failed ? `${failed} of ${steps.length} failed` : `All ${steps.length} passed`);
+console.log(failed ? `${failed} of ${mine.length} failed` : `All ${mine.length} passed`);
 process.exit(failed ? 1 : 0);

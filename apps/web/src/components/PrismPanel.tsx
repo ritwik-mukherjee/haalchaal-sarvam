@@ -121,7 +121,7 @@ export function PrismPanel({ triage, history, simulated, missing, final, thresho
               : loud ? <Loud risk={loud} past={past(loud.id)} said={worst ?? undefined} code={code} />
                 : <p className="rounded-xl bg-forest-wash px-4 py-2.5 font-semibold">{QUIET[topUrgency(triage)]}</p>}
           </div>
-          <ul className={cx("mt-4 flex flex-1 flex-col justify-between gap-2.5", missing && "opacity-60")}>
+          <ul className={cx("mt-4 flex flex-1 flex-col justify-between gap-2.5", missing && "grayscale")}>
             {rows.filter((r) => r.id !== loud?.id).map((r) => <Row key={r.id} risk={r} past={past(r.id)} />)}
           </ul>
         </>
