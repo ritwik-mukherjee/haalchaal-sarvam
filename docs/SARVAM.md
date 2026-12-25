@@ -1,0 +1,31 @@
+# How HaalChaal uses Sarvam
+
+Every call goes through the official [`sarvamai`](https://www.npmjs.com/package/sarvamai) SDK in one file, [`packages/sarvam/src/live.ts`](../packages/sarvam/src/live.ts).
+
+| Product | Model ID | SDK call | Endpoint | What it does here |
+|---|---|---|---|---|
+| Saaras v4 | `saaras:v4` | `speechToText.transcribe` | `/speech-to-text` | Hears the parent, `mode: "codemix"`, with medicine, brand and family names as `keyterms` |
+| Sarvam Prism | `sarvam-prism` | `decisions.create` | `/v2/systemone` | Judges every line, checks the companion's own reply, and reviews the finished call |
+| Sarvam 105B Conversations | `sarvam-105b-conversations` | `chat.completionsV2` | `/v2/chat/completions` | Holds the conversation, steered by Prism |
+| Bulbul v4 Flash | `bulbul:v4-flash` | `textToSpeech.convert` | `/text-to-speech` | Speaks, with voices for all 11 languages, `pace: 0.92` |
+| Sarvam 105B | `sarvam-105b` | `chat.completionsV2` | `/v2/chat/completions` | Writes up the call with `response_format: json_schema` |
+| Mayura | `mayura:v1` | `text.translate` | `/translate` | Calls and stories into English, and family messages into the parent's language |
+| Sarvam Translate | `sarvam-translate:v1` | `text.translate` | `/translate` | Stories into the other scheduled languages |
+| Sarvam Vision | `sarvam-vision-v1` | `docAi.extract`, `getStatus`, `getResults` | `/doc-ai/v1/job/extract` | Reads prescriptions, `mode: "advanced"`, `auto_orient: true` |
+| Transliterate | | `text.transliterate` | `/transliterate` | Lets a child who cannot read the script say an opening line aloud |
+
+## Prism does three jobs
+
+1. **Every line the parent says**: `medical_emergency`, `missed_critical_medicine` and `money_or_otp_pressure` (`noul`), `emotional_distress` and `memory_confusion_flag` (`score`), `child_alert_urgency` (`choice`). One request, so the conversation is billed once.
+2. **Every reply the companion writes**, before it is spoken.
+3. **The finished call**, with the same decisions reworded for the whole conversation.
+
+The questions are in [`prism.ts`](../packages/sarvam/src/prism.ts). They name what must not count: a denial, the past, someone else, a figure of speech.
+
+## Check it yourself
+
+```bash
+npm run check:live
+```
+
+With your key in `.env`, this calls every model and voice, runs each ready-made call's longest line through Bulbul and Saaras, and prints how Prism does on the labelled sentences.
