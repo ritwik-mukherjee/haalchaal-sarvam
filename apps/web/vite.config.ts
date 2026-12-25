@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: { assetsInlineLimit: 0 }, // small font subsets would otherwise sit in the CSS, used or not
   server: {
     port: 5178,
     strictPort: true,

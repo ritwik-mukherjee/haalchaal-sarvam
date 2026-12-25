@@ -10,6 +10,7 @@ export function VoiceOrb({ active, color }: { active: boolean; color: string }) 
   const history = useRef<number[]>(Array(BARS).fill(0));
   const wave = useRef<SVGSVGElement>(null);
   useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let frame = 0, last = 0;
     const draw = (at: number) => {
       if (at - last > 55) {

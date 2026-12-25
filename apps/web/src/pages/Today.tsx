@@ -8,17 +8,10 @@ import { useDashboard } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
 import { Kolam } from "../components/Kolam.tsx";
 import { useParent } from "../components/Shell.tsx";
-import { buttonClass, Card, Loaded, Native } from "../components/ui.tsx";
+import { buttonClass, Card, Loaded, Native, Notice } from "../components/ui.tsx";
 import { capital, cx, day, FOOD_LABEL, INDIA, percent, SLOT_LABEL, time } from "../lib/format.ts";
-
-function headline(d: Dashboard): string {
-  const { calledAs } = d.parent;
-  if (d.openAlerts.some((a) => a.severity === "critical")) return `Call ${calledAs} now.`;
-  if (d.openAlerts.some((a) => a.severity === "warning")) return `${calledAs} needs a little attention.`;
-  if (!d.checkedInToday) return `No call with ${calledAs} yet today.`;
-  if (d.mood && d.mood.score < 3) return `${calledAs} is having a low day.`;
-  return `${calledAs} is doing well today.`;
-}
+import { headline, safetyNote } from "../lib/today.ts";
+import { useNow } from "../lib/useNow.ts";
 
 const URGENCY_TEXT: Record<AlertUrgency, string> = {
   none: "nothing needs attention", daily_digest: "worth a mention", notify_soon: "tell the family soon", call_immediately: "call immediately",
@@ -59,7 +52,8 @@ export function Today() {
 
 function TodayView({ d }: { d: Dashboard }) {
   const { parent, latestCall: call } = d;
-  const now = new Date();
+  const now = useNow();
+  const unchecked = call && safetyNote(d.safety, parent.calledAs);
   const eaten = d.meals.filter((m) => m.eaten);
   const skipped = d.meals.filter((m) => !m.eaten);
   const recall = d.memory?.score ?? null;
@@ -78,6 +72,7 @@ function TodayView({ d }: { d: Dashboard }) {
           </Link>
         </div>
       </section>
+      {unchecked && <div className="mt-5"><Notice tone="note">{unchecked}</Notice></div>}
 
       <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4">
         <Tile label="Medicines" value={d.medicines.total ? <>{d.medicines.taken}<span className="text-lg text-soft"> of {d.medicines.total}</span></> : "None"} note={d.medicines.total ? "taken today" : "on the schedule"} />
@@ -90,14 +85,16 @@ function TodayView({ d }: { d: Dashboard }) {
       {d.openAlerts.length > 0 && (
         <section className="mt-9">
           <h2 className="mb-3 text-2xl">Alerts</h2>
-          <div className="grid gap-4 xl:grid-cols-2">{d.openAlerts.map((a) => <AlertCard key={a.id} alert={a} calledAs={parent.calledAs} />)}</div>
+          <div className="grid gap-4 xl:grid-cols-2">{d.openAlerts.map((a) => <AlertCard key={a.id} alert={a} parent={parent} />)}</div>
         </section>
       )}
 
       <div className="mt-9 grid items-start gap-5 lg:grid-cols-[1fr_1.1fr]">
         <Card>
           <h2 className="text-2xl">Today's medicines</h2>
-          <ul className="mt-2 divide-y divide-line">{d.medicines.items.map((i) => <Dose key={i.medicineId + i.slot} dose={i} />)}</ul>
+          {d.medicines.items.length
+            ? <ul className="mt-2 divide-y divide-line">{d.medicines.items.map((i) => <Dose key={i.medicineId + i.slot} dose={i} />)}</ul>
+            : <p className="mt-2 mb-3 text-soft">No medicines on the schedule yet.</p>}
           <Link to="/medicines" className={buttonClass("quiet")}>Change the schedule</Link>
         </Card>
         {call && (
@@ -111,7 +108,7 @@ function TodayView({ d }: { d: Dashboard }) {
               </blockquote>
             ))}
             {!d.checkedInToday || <p className="mt-4 text-soft">{eaten.map((m) => m.detail && `${capital(m.meal)}: ${m.detail}`).filter(Boolean).join(". ")}</p>}
-            {call.triage && <p className="mt-4"><PrismBadge triage={call.triage} /></p>}
+            <p className="mt-4">{call.triage ? <PrismBadge triage={call.triage} /> : <span className="inline-block rounded-full bg-saffron-wash px-3 py-1 text-sm font-semibold">Not checked by Prism</span>}</p>
           </Card>
         )}
       </div>

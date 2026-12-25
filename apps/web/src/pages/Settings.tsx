@@ -2,10 +2,11 @@ import { type LanguageId, LANGUAGES } from "@haalchaal/sarvam/languages";
 import type { Parent } from "@haalchaal/server/types";
 import { useMutation } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, type ParentInput, refreshAll, useStatus } from "../api.ts";
 import { useParent } from "../components/Shell.tsx";
+import { chime, unlockAudio } from "../lib/audio.ts";
 import { Button, buttonClass, Card, Label, Notice, PageTitle } from "../components/ui.tsx";
 
 const ZONES = ["Europe/London", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "Asia/Dubai", "Asia/Singapore", "Australia/Sydney", "Europe/Berlin", "Asia/Kolkata"];
@@ -14,11 +15,14 @@ export function Settings() {
   const { parent } = useParent();
   const status = useStatus();
   const [confirming, setConfirming] = useState(false);
-  const reset = useMutation({ mutationFn: api.reset, onSuccess: () => { setConfirming(false); return refreshAll(); } });
+  /** Raised by a reset, so the form starts again from what is now saved. */
+  const [version, setVersion] = useState(0);
+  const reset = useMutation({ mutationFn: api.reset, onSuccess: async () => { setConfirming(false); await refreshAll(); setVersion((v) => v + 1); } });
   return (
     <>
       <PageTitle title={`${parent.calledAs}'s profile`}>The companion uses this to speak the right language and ask about the right things.</PageTitle>
-      <ProfileForm key={parent.id} parent={parent} />
+      <ProfileForm key={`${parent.id}:${version}`} parent={parent} />
+      <AlertsCard />
       <Card className="mt-5">
         <h2 className="text-2xl">Sarvam models in use</h2>
         <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
@@ -42,12 +46,47 @@ export function Settings() {
   );
 }
 
+function AlertsCard() {
+  const [permission, setPermission] = useState(() => ("Notification" in window ? Notification.permission : null));
+  const turnOn = async () => {
+    unlockAudio();
+    const answer = await Notification.requestPermission();
+    setPermission(answer);
+    if (answer === "granted") chime();
+  };
+  return (
+    <Card className="mt-5">
+      <h2 className="text-2xl">Alerts on this computer</h2>
+      <p className="mt-1 text-soft">A notification and a soft sound when something on a call needs you. Keep HaalChaal open in a tab.</p>
+      <div role="status" className="mt-4">
+        {permission === "granted" ? <p>Alerts are on.</p>
+          : permission === "denied" ? <p>Your browser is blocking notifications from HaalChaal. Allow them in its site settings, then reload.</p>
+          : permission === null && <p>This browser can't show notifications.</p>}
+      </div>
+      {permission === "default" && <Button kind="secondary" onClick={turnOn}>Turn on alerts on this computer</Button>}
+    </Card>
+  );
+}
+
+/** The same limits as the server (parentBody in apps/server/src/app.ts), so a long entry stops here and not after Save. */
+const MAX = { name: 80, calledAs: 40, relation: 40, city: 60, childName: 60, childCity: 60, conditions: 400 } as const;
+/** Refuses a field that holds only spaces. */
+const NOT_BLANK = { required: true, pattern: ".*\\S.*", title: "This can't be left empty." };
+
 function ProfileForm({ parent }: { parent: Parent }) {
   const [form, setForm] = useState<ParentInput>(() => ({ ...parent, contacts: parent.contacts.map(({ name, relation, phone }) => ({ name, relation, phone })) }));
-  const save = useMutation({ mutationFn: () => api.saveParent(parent.id, form), onSuccess: refreshAll });
-  const set = <K extends keyof ParentInput>(key: K, value: ParentInput[K]) => { save.reset(); setForm((f) => ({ ...f, [key]: value })); };
-  const text = (key: "name" | "calledAs" | "relation" | "city" | "childName" | "childCity" | "conditions", label: string, hint?: string) => (
-    <Label label={label} {...(hint ? { hint } : {})}><input className="field" value={form[key]} required={key !== "conditions"} onChange={(e) => set(key, e.target.value)} /></Label>
+  const [dirty, setDirty] = useState(false);
+  const save = useMutation({ mutationFn: () => api.saveParent(parent.id, form), onSuccess: () => { setDirty(false); return refreshAll(); } });
+  const change = (patch: Partial<ParentInput>) => { save.reset(); setDirty(true); setForm((f) => ({ ...f, ...patch })); };
+  const set = <K extends keyof ParentInput>(key: K, value: ParentInput[K]) => change({ [key]: value });
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const text = (key: keyof typeof MAX, label: string, hint?: string) => (
+    <Label label={label} {...(hint ? { hint } : {})}><input className="field" value={form[key]} maxLength={MAX[key]} {...(key === "conditions" ? {} : NOT_BLANK)} onChange={(e) => set(key, e.target.value)} /></Label>
   );
   const setContact = (i: number, patch: Partial<ParentInput["contacts"][number]>) => set("contacts", form.contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const { voices } = LANGUAGES[form.language];
@@ -60,8 +99,7 @@ function ProfileForm({ parent }: { parent: Parent }) {
           <Label label="Language">
             <select className="field" value={form.language} onChange={(e) => {
               const language = e.target.value as LanguageId;
-              save.reset();
-              setForm((f) => ({ ...f, language, voice: LANGUAGES[language].voices[0].id }));
+              change({ language, voice: LANGUAGES[language].voices[0].id });
             }}>
               {Object.values(LANGUAGES).map((l) => <option key={l.id} value={l.id}>{l.label} · {l.native}</option>)}
             </select>
@@ -107,9 +145,9 @@ function ProfileForm({ parent }: { parent: Parent }) {
         <ul className="mt-4 space-y-4">
           {form.contacts.map((c, i) => (
             <li key={i} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
-              <Label label="Name"><input className="field" required value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} /></Label>
-              <Label label="Relation"><input className="field" value={c.relation} onChange={(e) => setContact(i, { relation: e.target.value })} /></Label>
-              <Label label="Phone"><input className="field" type="tel" required value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} /></Label>
+              <Label label="Name"><input className="field" maxLength={80} {...NOT_BLANK} value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} /></Label>
+              <Label label="Relation"><input className="field" maxLength={80} value={c.relation} onChange={(e) => setContact(i, { relation: e.target.value })} /></Label>
+              <Label label="Phone"><input className="field" type="tel" maxLength={30} {...NOT_BLANK} value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} /></Label>
               <button type="button" className="rounded-lg p-2.5 text-soft hover:text-critical" aria-label={`Remove ${c.name || "contact"}`} onClick={() => set("contacts", form.contacts.filter((_, j) => j !== i))}><Trash2 className="size-5" aria-hidden /></button>
             </li>
           ))}
@@ -120,8 +158,9 @@ function ProfileForm({ parent }: { parent: Parent }) {
         <div><h2 className="text-2xl">Medicines</h2><p className="text-soft">Scan a prescription or edit the daily schedule.</p></div>
         <Link to="/medicines" className={buttonClass("secondary")}>Open medicines</Link>
       </Card>
-      <div className="mt-5 flex flex-wrap items-center gap-4 lg:bottom-4">
+      <div className="sticky bottom-20 z-10 mt-5 flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-paper p-4 lg:bottom-4">
         <Button type="submit" large busy={save.isPending}>Save changes</Button>
+        {dirty && !save.isPending && <p role="status">Unsaved changes</p>}
         {save.isSuccess && <p role="status" className="rounded-full bg-forest px-4 py-2 text-white">Changes saved</p>}
         {save.error && <Notice>{save.error.message}</Notice>}
       </div>

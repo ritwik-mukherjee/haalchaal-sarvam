@@ -1,5 +1,5 @@
 import { AlertCircle, LoaderCircle } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { type ButtonHTMLAttributes, Component, type ReactNode } from "react";
 import { cx } from "../lib/format.ts";
 
 const BUTTON = {
@@ -41,6 +41,19 @@ export function Notice({ children, tone = "error", action }: { children: ReactNo
   );
 }
 
+/** Keeps a failed page from blanking the whole app. A new resetKey, such as the next page's path, clears the error. */
+export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string }, { failed: boolean; key: string | undefined }> {
+  override state = { failed: false, key: this.props.resetKey };
+  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromProps(props: { resetKey?: string }, state: { key: string | undefined }) {
+    return props.resetKey === state.key ? null : { failed: false, key: props.resetKey };
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return <Notice action={<Button kind="secondary" onClick={() => location.reload()}>Reload</Button>}>This page hit a problem. Your data is safe.</Notice>;
+  }
+}
+
 /** Loading and error states for a page that depends on one query. */
 export function Loaded<T>({ query, children }: { query: { data: T | undefined; error: Error | null; refetch: () => unknown }; children: (data: T) => ReactNode }) {
   if (query.data !== undefined) return children(query.data);
@@ -58,4 +71,4 @@ export const Label = ({ label, hint, children, className }: { label: string; hin
 
 /** Text in an Indian script, tagged so browsers and screen readers handle it properly. */
 export const Native = ({ lang, className, children }: { lang: string; className?: string; children: ReactNode }) =>
-  <span lang={lang} className={className}>{children}</span>;
+  <span lang={lang} className={cx("native", className)}>{children}</span>;

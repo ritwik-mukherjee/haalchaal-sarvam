@@ -6,22 +6,27 @@ import type { ScannedMedicine, Speech, Telemetry } from "@haalchaal/sarvam/types
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly retryable: boolean) { super(message); }
+  constructor(message: string, readonly status: number, readonly retryable: boolean, readonly code?: "busy") { super(message); }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** For short requests only. Turns, scans and write-ups may take a minute, and the server already bounds them. */
+const SHORT_MS = 30_000;
+
+async function request<T>(method: string, path: string, body?: unknown, timeoutMs = method === "GET" ? SHORT_MS : 0): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
       ...(body instanceof FormData ? { body } : body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") throw new ApiError("The HaalChaal server is taking too long. Try again.", 0, true);
     throw new ApiError("Can't reach the HaalChaal server. Check that it is running.", 0, true);
   }
-  const data = await response.json().catch(() => null) as (T & { error?: { message: string; retryable: boolean } }) | null;
+  const data = await response.json().catch(() => null) as (T & { error?: { message: string; retryable: boolean; code?: "busy" } }) | null;
   if (!response.ok || data === null) {
-    throw new ApiError(data?.error?.message ?? "Can't reach the HaalChaal server. Check that it is running.", response.status, data?.error?.retryable ?? true);
+    throw new ApiError(data?.error?.message ?? "Can't reach the HaalChaal server. Check that it is running.", response.status, data?.error?.retryable ?? true, data?.error?.code);
   }
   return data;
 }
@@ -41,7 +46,7 @@ export const api = {
   medicines: (id: string) => request<Medicine[]>("GET", `/parents/${id}/medicines`),
   scenarios: () => request<ScenarioInfo[]>("GET", "/scenarios"),
   call: (id: string) => request<{ call: CallRecord; turns: Turn[] }>("GET", `/calls/${id}`),
-  startCall: (parentId: string, scenarioId: string | null) => request<CallStart>("POST", "/calls", { parentId, scenarioId }),
+  startCall: (parentId: string, scenarioId: string | null) => request<CallStart>("POST", "/calls", { parentId, scenarioId }, SHORT_MS),
   turn: (callId: string, input: { text: string } | { scenarioLine: number } | FormData) => request<TurnResult>("POST", `/calls/${callId}/turns`, input),
   endCall: (callId: string) => request<CallEnd>("POST", `/calls/${callId}/end`),
   saveParent: (id: string, input: ParentInput) => request<Parent>("PUT", `/parents/${id}`, input),
@@ -59,14 +64,17 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: (count, error) => count < 1 && error instanceof ApiError && error.retryable } },
 });
 
+/** Alerts arrive by event (Shell). This is the fallback for when that connection is down. */
+const REFRESH_MS = 10_000;
+
 /** Everything about a parent sits under one key, so any change refreshes every screen. */
 export const refreshAll = () => queryClient.invalidateQueries();
 
 export const useStatus = () => useQuery({ queryKey: ["status"], queryFn: api.status, staleTime: Infinity });
 export const useParents = () => useQuery({ queryKey: ["parents"], queryFn: api.parents });
-export const useDashboard = (id: string) => useQuery({ queryKey: ["parent", id, "dashboard"], queryFn: () => api.dashboard(id) });
+export const useDashboard = (id: string) => useQuery({ queryKey: ["parent", id, "dashboard"], queryFn: () => api.dashboard(id), refetchInterval: REFRESH_MS });
 export const useTrends = (id: string) => useQuery({ queryKey: ["parent", id, "trends"], queryFn: () => api.trends(id) });
-export const useAlerts = (id: string) => useQuery({ queryKey: ["parent", id, "alerts"], queryFn: () => api.alerts(id) });
+export const useAlerts = (id: string) => useQuery({ queryKey: ["parent", id, "alerts"], queryFn: () => api.alerts(id), refetchInterval: REFRESH_MS });
 export const useMemories = (id: string) => useQuery({ queryKey: ["parent", id, "memories"], queryFn: () => api.memories(id) });
 export const useMedicines = (id: string) => useQuery({ queryKey: ["parent", id, "medicines"], queryFn: () => api.medicines(id) });
 export const useScenarios = () => useQuery({ queryKey: ["scenarios"], queryFn: api.scenarios, staleTime: Infinity });

@@ -1,6 +1,8 @@
 import type { Triage } from "@haalchaal/sarvam/types";
+import type { Status } from "@haalchaal/server/types";
 import type { ReactNode } from "react";
 import { cx, percent } from "../lib/format.ts";
+import { missingText, panelCaption } from "../lib/prism.ts";
 
 const VERDICT = {
   none: { text: "Nothing needs attention", look: "bg-forest-wash text-ink" },
@@ -54,29 +56,35 @@ function Spread({ label, type, options }: { label: string; type: string; options
   );
 }
 
-export function PrismPanel({ triage, simulated, missing }: { triage: Triage | null; simulated: boolean; missing: boolean }) {
+export function PrismPanel({ triage, simulated, missing, final, thresholds }: {
+  /** Prism's last answer. When `missing` is true it is about an earlier turn and is labelled so. */
+  triage: Triage | null;
+  simulated: boolean; missing: boolean;
+  /** True once the call has ended and the numbers are about all of it. */
+  final: boolean;
+  thresholds: Status["thresholds"];
+}) {
   const top = triage && (Object.entries(triage.childAlertUrgency) as [keyof typeof VERDICT, number][]).reduce((a, b) => (b[1] > a[1] ? b : a));
   return (
     <section aria-label="Sarvam Prism triage" className="rounded-2xl border border-line bg-paper p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 className="text-2xl">Sarvam Prism triage</h2>
-        <span className="text-sm text-soft">{simulated ? "Simulated numbers" : "Live, updated every turn"}</span>
+        <span className="text-sm text-soft">{panelCaption({ simulated, stale: missing && triage !== null, final: final && triage !== null })}</span>
       </div>
+      {missing && <p role="alert" className="mt-4 rounded-xl bg-critical px-4 py-3 font-semibold text-white">{missingText({ hasNumbers: triage !== null, final })}</p>}
       {triage && top ? (
         <>
-          <p aria-live="polite" className={cx("mt-4 rounded-xl px-4 py-3 text-lg font-semibold transition-colors", VERDICT[top[0]].look)}>{VERDICT[top[0]].text}</p>
+          {missing ? <p className="mt-4 font-semibold">Prism's last answer, from an earlier turn</p> : <p aria-live="polite" className={cx("mt-4 rounded-xl px-4 py-3 text-lg font-semibold transition-colors", VERDICT[top[0]].look)}>{VERDICT[top[0]].text}</p>}
           <div className="mt-5 space-y-5">
-            <Meter label="Medical emergency" value={triage.medicalEmergency} threshold={0.5} />
-            <Meter label="Missed an important medicine" value={triage.missedCriticalMedicine} threshold={0.6} />
+            <Meter label="Medical emergency" value={triage.medicalEmergency} threshold={thresholds.emergency} />
+            <Meter label="Missed an important medicine" value={triage.missedCriticalMedicine} threshold={thresholds.missedMedicine} />
             <Spread label="Emotional distress" type="score" options={Object.entries(triage.emotionalDistress)} />
             <Spread label="Memory confusion" type="score" options={Object.entries(triage.memoryConfusion)} />
             <Spread label="Alert urgency" type="choice" options={[["none", triage.childAlertUrgency.none], ["digest", triage.childAlertUrgency.daily_digest], ["soon", triage.childAlertUrgency.notify_soon], ["now", triage.childAlertUrgency.call_immediately]]} />
           </div>
         </>
-      ) : (
-        <p className={cx("mt-3", missing ? "font-semibold text-critical" : "text-soft")}>
-          {missing ? "Prism didn't answer on this turn, so nothing has been checked. Listen carefully yourself." : "After each thing the parent says, Prism answers five questions with a probability for every option. They appear here."}
-        </p>
+      ) : !missing && (
+        <p className="mt-3 text-soft">After each thing the parent says, Prism answers five questions with a probability for every option. They appear here.</p>
       )}
     </section>
   );

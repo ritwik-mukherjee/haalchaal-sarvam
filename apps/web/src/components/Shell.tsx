@@ -1,11 +1,12 @@
-import type { Parent } from "@haalchaal/server/types";
+import type { AlertEvent, Parent } from "@haalchaal/server/types";
 import { BookHeart, ChartLine, House, type LucideIcon, Pill, Phone, Settings } from "lucide-react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
-import { useParents, useStatus } from "../api.ts";
+import { refreshAll, useParents, useStatus } from "../api.ts";
+import { chime } from "../lib/audio.ts";
 import { cx } from "../lib/format.ts";
 import { Kolam } from "./Kolam.tsx";
-import { Loaded } from "./ui.tsx";
+import { ErrorBoundary, Loaded } from "./ui.tsx";
 
 const NAV: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/", label: "Today", icon: House },
@@ -16,11 +17,34 @@ const NAV: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
-const ParentContext = createContext<{ parent: Parent; choose: (id: string) => void } | null>(null);
+const ParentContext = createContext<{ parent: Parent; choose: (id: string) => void; /** The menu is locked while a call is running. */ setInCall: (on: boolean) => void } | null>(null);
 export function useParent() {
   const value = useContext(ParentContext);
   if (!value) throw new Error("useParent must be used inside Shell");
   return value;
+}
+
+/** The browser can refuse storage. The choice then lasts until the page is reloaded. */
+const saved = {
+  read: () => { try { return localStorage.getItem("parent"); } catch { return null; } },
+  write: (id: string) => { try { localStorage.setItem("parent", id); } catch { /* nothing to do */ } },
+};
+
+/** Alerts reach every open tab as they are raised. One notification is shown per alert, however many tabs are open. */
+function useAlertEvents() {
+  useEffect(() => {
+    const events = new EventSource("/api/events");
+    events.addEventListener("alert", (event: MessageEvent<string>) => {
+      const alert = JSON.parse(event.data) as AlertEvent;
+      void refreshAll();
+      chime();
+      if ("Notification" in window && Notification.permission === "granted") {
+        // Android Chrome allows notifications only from a service worker.
+        try { new Notification(alert.title, { tag: alert.id, body: "Open HaalChaal to read what was said." }); } catch { /* the page still shows it */ }
+      }
+    });
+    return () => events.close();
+  }, []);
 }
 
 function ModeBanner() {
@@ -38,10 +62,12 @@ function ModeBanner() {
 
 export function Shell() {
   const parents = useParents();
-  const [chosen, setChosen] = useState(() => localStorage.getItem("parent"));
+  const [chosen, setChosen] = useState(saved.read);
+  const [inCall, setInCall] = useState(false);
+  useAlertEvents();
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
-  const choose = (id: string) => { localStorage.setItem("parent", id); setChosen(id); };
+  const choose = useCallback((id: string) => { saved.write(id); setChosen(id); }, []);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -52,7 +78,7 @@ export function Shell() {
           {(list) => {
             const parent = list.find((p) => p.id === chosen) ?? list[0]!;
             return (
-              <ParentContext value={{ parent, choose }}>
+              <ParentContext value={{ parent, choose, setInCall }}>
                 <header className="flex shrink-0 items-center gap-4 px-5 pt-5 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:flex-col lg:items-stretch lg:gap-8 lg:pt-10">
                   <NavLink to="/" className="flex items-center gap-2.5 text-forest">
                     <Kolam columns={2} rows={3} className="h-9 w-auto text-terracotta" weight={0.32} />
@@ -60,7 +86,7 @@ export function Shell() {
                   </NavLink>
                   <label className="ml-auto lg:ml-0">
                     <span className="sr-only lg:not-sr-only lg:mb-1 lg:block lg:text-sm lg:text-soft">Checking in on</span>
-                    <select className="field font-semibold" value={parent.id} onChange={(e) => choose(e.target.value)} disabled={pathname === "/call"}>
+                    <select className="field font-semibold" value={parent.id} onChange={(e) => choose(e.target.value)} disabled={inCall} title={inCall ? "End the call to switch" : undefined}>
                       {list.map((p) => <option key={p.id} value={p.id}>{p.calledAs}, {p.city}</option>)}
                     </select>
                   </label>
@@ -78,7 +104,7 @@ export function Shell() {
                     </ul>
                   </nav>
                 </header>
-                <main id="main" key={parent.id} className="min-w-0 flex-1 px-5 pt-8 pb-28 lg:px-10 lg:pt-10 lg:pb-16"><Outlet /></main>
+                <main id="main" key={parent.id} className="min-w-0 flex-1 px-5 pt-8 pb-28 lg:px-10 lg:pt-10 lg:pb-16"><ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary></main>
               </ParentContext>
             );
           }}

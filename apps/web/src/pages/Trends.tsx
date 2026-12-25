@@ -1,11 +1,14 @@
+import type { LanguageId } from "@haalchaal/sarvam/languages";
 import type { TrendDay } from "@haalchaal/server/types";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useAlerts, useTrends } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
 import { useParent } from "../components/Shell.tsx";
-import { Button, Card, Loaded, PageTitle } from "../components/ui.tsx";
+import { Button, Card, Loaded, Native, PageTitle } from "../components/ui.tsx";
 import { cx, day } from "../lib/format.ts";
+import { langOf } from "../lib/script.ts";
+import { directionText, dosesText, mealsText } from "../lib/trends.ts";
 
 const average = (values: (number | null)[]) => {
   const known = values.filter((v) => v !== null);
@@ -20,7 +23,7 @@ export function Trends() {
     <>
       <PageTitle title="The last 14 days">One low day is ordinary. Look for a line that keeps going the same way.</PageTitle>
       <Loaded query={useTrends(parent.id)}>
-        {({ days }) => {
+        {({ days, direction }) => {
           const adherence = average(days.map((d) => d.adherence));
           const mood = average(days.map((d) => d.mood));
           const memory = average(days.map((d) => d.memory));
@@ -38,11 +41,12 @@ export function Trends() {
                       <Bar dataKey="adherence" fill="var(--color-medicine)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ChartCard>
-                  <ScoreChart days={days} field="mood" color="var(--color-mood)" title="Mood" note={mood === null ? "No scores yet" : `${mood.toFixed(1)} of 5 on average`} />
-                  <ScoreChart days={days} field="memory" color="var(--color-memory)" title="Memory recall" note={memory === null ? "No scores yet" : `${memory.toFixed(1)} of 5 on average`} />
+                  <ScoreChart days={days} field="mood" color="var(--color-mood)" title="Mood" note={mood === null ? "No scores yet" : `${mood.toFixed(1)} of 5 on average`} direction={directionText(direction.mood)} />
+                  <ScoreChart days={days} field="memory" color="var(--color-memory)" title="Memory recall" note={memory === null ? "No scores yet" : `${memory.toFixed(1)} of 5 on average`} direction={directionText(direction.memory)} />
                 </div>
               )}
               <p className="mt-3 text-soft">Mood and recall are estimated from what was said on calls. They are not a medical test.</p>
+              <DayByDay days={days} language={parent.language} />
             </>
           );
         }}
@@ -52,21 +56,22 @@ export function Trends() {
   );
 }
 
-function ChartCard({ title, note, className, children }: { title: string; note: string; className?: string; children: React.ReactElement }) {
+function ChartCard({ title, note, direction, className, children }: { title: string; note: string; direction?: string; className?: string; children: React.ReactElement }) {
   return (
     <Card className={cx("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h2 className="text-2xl">{title}</h2><p className="text-soft">{note}</p></div>
-      <div className="mt-4 h-52" role="img" aria-label={`${title}, last 14 days. ${note}. A table version is available above.`}>
+      {direction && <p className="mt-1">{direction}</p>}
+      <div className="mt-4 h-52" role="img" aria-label={`${title}, last 14 days. ${note}. ${direction ?? ""} A table version is available above.`}>
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 400, height: 208 }}>{children}</ResponsiveContainer>
       </div>
     </Card>
   );
 }
 
-function ScoreChart({ days, field, color, title, note }: { days: TrendDay[]; field: "mood" | "memory"; color: string; title: string; note: string }) {
+function ScoreChart({ days, field, color, title, note, direction }: { direction: string; days: TrendDay[]; field: "mood" | "memory"; color: string; title: string; note: string }) {
   const last = days.findLastIndex((d) => d[field] !== null);
   return (
-    <ChartCard title={title} note={note}>
+    <ChartCard title={title} note={note} direction={direction}>
       <LineChart data={days} margin={{ top: 14, right: 30, left: 0 }}>
         <CartesianGrid vertical={false} stroke="#ebdcc3" />
         <XAxis dataKey="date" tickFormatter={(d: string) => day(d)} minTickGap={28} {...AXIS} />
@@ -107,6 +112,36 @@ function DataTable({ days }: { days: TrendDay[] }) {
   );
 }
 
+function DayByDay({ days, language }: { days: TrendDay[]; language: LanguageId }) {
+  return (
+    <section className="mt-10">
+      <h2 className="mb-3 text-3xl">Day by day</h2>
+      <Card className="!py-2">
+        <ol className="divide-y divide-line">
+          {days.toReversed().map((d) => (
+            <li key={d.date} className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[8rem_1fr]">
+              <h3 className="font-sans font-semibold">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}</h3>
+              {d.callId ? (
+                <div className="min-w-0">
+                  {d.label && <p className="font-semibold">{d.label}</p>}
+                  <p className="text-soft">{dosesText(d)}. {mealsText(d.meals)}.</p>
+                  {d.summary && <p className="mt-1">{d.summary}</p>}
+                  {d.quote && (
+                    <blockquote className="mt-2 border-l-3 border-terracotta pl-3">
+                      <Native lang={langOf(d.quote.original, language)}>“{d.quote.original}”</Native>
+                      {d.quote.english && <p className="text-soft">{d.quote.english}</p>}
+                    </blockquote>
+                  )}
+                </div>
+              ) : <p className="text-soft">No call</p>}
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </section>
+  );
+}
+
 function AlertFeed() {
   const { parent } = useParent();
   const [show, setShow] = useState<"open" | "all">("open");
@@ -126,7 +161,7 @@ function AlertFeed() {
                   ))}
                 </div>
               </div>
-              {list.length ? <div className="grid items-start gap-4 xl:grid-cols-2">{list.map((a) => <AlertCard key={a.id} alert={a} calledAs={parent.calledAs} />)}</div>
+              {list.length ? <div className="grid items-start gap-4 xl:grid-cols-2">{list.map((a) => <AlertCard key={a.id} alert={a} parent={parent} />)}</div>
                 : <p className="text-soft">Nothing is waiting for you.</p>}
             </>
           );

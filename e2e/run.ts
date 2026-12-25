@@ -52,6 +52,20 @@ async function audit(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 }
 
+async function startTyping(page: Page) {
+  if (!page.url().endsWith("/call")) await page.goto(`${URL}/call`);
+  await page.getByRole("button", { name: "Start live call" }).click();
+  await page.getByText("Your turn, Amma").waitFor({ timeout: 30_000 });
+}
+/** Types a line and, unless told not to, waits until the companion has answered. */
+async function say(page: Page, text: string, wait = true) {
+  await page.getByLabel("Type what you would say").fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+  if (!wait) return;
+  await page.getByLabel("Conversation").getByText(text).waitFor();
+  await page.getByText("Your turn, Amma").waitFor({ timeout: 30_000 });
+}
+
 const steps: [string, (browser: Browser) => Promise<void>][] = [
   ["every page is accessible and fits, on desktop and phone", async (browser) => {
     for (const [size, w, h] of [["desktop", 1360, 900], ["phone", 360, 780]] as const) {
@@ -105,6 +119,129 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.getByText("There was some loneliness today").waitFor();
     await page.close();
   }],
+  ["when Prism misses a turn, the panel says so and never passes old numbers off as current", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    let turns = 0;
+    await page.route("**/api/calls/*/turns", async (route) => {
+      const response = await route.fetch();
+      if (++turns !== 2) return route.fulfill({ response });
+      return route.fulfill({ response, json: { ...await response.json(), triage: null } });
+    });
+    await startTyping(page);
+    const panel = page.getByRole("region", { name: "Sarvam Prism triage" });
+    await say(page, "आज मौसम अच्छा है");
+    await panel.getByText("Nothing needs attention").waitFor();
+    await say(page, "खाना खा लिया");
+    await panel.getByRole("alert").getByText("nothing has been checked").waitFor();
+    await panel.getByText("Earlier turn").waitFor();
+    assert.equal(await panel.getByText("Nothing needs attention").count(), 0);
+    await audit(page, "desktop-call-unchecked");
+    await say(page, "अब सो जाऊँगी");
+    await panel.getByText("Nothing needs attention").waitFor();
+    assert.equal(await panel.getByRole("alert").count(), 0);
+    await page.close();
+  }],
+  ["leaving while connecting or while a turn is running still ends the call", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    for (const held of ["**/api/calls", "**/api/calls/*/turns"]) {
+      await page.goto(`${URL}/call`);
+      let release = () => {};
+      const left = new Promise<void>((done) => { release = done; });
+      const connecting = held === "**/api/calls";
+      if (!connecting) await startTyping(page);
+      // The server has done the work, but the page has not heard back when the family walks away.
+      let arrived = () => {};
+      const working = new Promise<void>((done) => { arrived = done; });
+      await page.route(held, async (route) => {
+        const response = await route.fetch();
+        arrived();
+        await left;
+        await route.fulfill({ response }).catch(() => {});
+      });
+      if (connecting) await page.getByRole("button", { name: "Start live call" }).click();
+      else await say(page, "आज खिचड़ी बनाई", false);
+      await working;
+      const ending = page.waitForResponse((r) => r.url().endsWith("/end"), { timeout: 20_000 });
+      await page.getByRole("link", { name: "Today" }).click();
+      release();
+      const { call } = await (await ending).json() as { call: { extraction: { summary: string } } | null };
+      if (connecting) assert.equal(call, null); // nothing was said, so nothing is kept
+      else assert.ok(call?.extraction.summary);
+      await page.unroute(held);
+    }
+    await page.close();
+  }],
+  ["\"I called Amma\" on the call summary shows that it worked", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    await page.goto(`${URL}/call`);
+    await startTyping(page);
+    await say(page, "मुझे चक्कर आ रहा है");
+    await page.getByRole("button", { name: "End call" }).click();
+    await page.getByRole("heading", { name: "Call summary" }).waitFor();
+    const card = page.getByRole("article").filter({ hasText: "Urgent" });
+    await card.getByText("call 108 for an ambulance").waitFor();
+    assert.match(await card.innerText(), /in Pune, .* for you/);
+    await card.getByRole("button", { name: "I called Amma" }).click();
+    await card.getByText("You called Amma").waitFor();
+    assert.equal(await card.getByRole("button", { name: "I called Amma" }).count(), 0);
+    await page.close();
+  }],
+  ["the parent can be switched on the call page, but not during a call", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    await page.goto(`${URL}/call`);
+    const menu = page.getByLabel("Checking in on");
+    await menu.selectOption("raghavan");
+    await page.getByRole("heading", { name: "Check in with Appa" }).waitFor();
+    await page.getByRole("button", { name: /in Tamil|Tamil\./ }).first().click();
+    await page.getByRole("button", { name: "End call" }).waitFor();
+    assert.ok(await menu.isDisabled());
+    await page.getByRole("button", { name: "End call" }).click();
+    await page.getByRole("heading", { name: /Nothing was saved|Call summary/ }).waitFor();
+    assert.ok(await menu.isEnabled());
+    await page.close();
+  }],
+  ["trends list each day in words, newest first", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    await page.goto(`${URL}/trends`);
+    const list = page.locator("section").filter({ has: page.getByRole("heading", { name: "Day by day" }) }).last();
+    const days = list.locator("ol > li");
+    await days.first().waitFor();
+    assert.equal(await days.count(), 14);
+    const shown = await days.locator("h3").allInnerTexts();
+    const label = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+    assert.deepEqual([shown[0], shown[13]], [label(0), label(13)]);
+    assert.ok(await list.locator("blockquote [lang]").count() > 3);
+    assert.match(await list.innerText(), /of \d+ doses taken/);
+    assert.equal(await page.getByText(/over the two weeks\.|^Too few days/).count(), 2);
+    await page.close();
+  }],
+  ["a prescription in another name is not added until the family confirms it", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    await page.goto(`${URL}/medicines`);
+    await page.getByLabel("Checking in on").selectOption("raghavan");
+    await page.getByRole("button", { name: /Eye drops/ }).click();
+    await page.getByRole("alert").getByText("This prescription is for Sunita Sharma").waitFor();
+    const add = page.getByRole("button", { name: /to the schedule$/ });
+    assert.ok(await add.isDisabled());
+    await audit(page, "desktop-scan-mismatch");
+    await page.getByLabel("These medicines are for Appa").check();
+    await add.click();
+    await page.getByRole("heading", { name: "Schedule updated" }).waitFor();
+    await page.close();
+  }],
+  ["an alert reaches a dashboard that is already open", async (browser) => {
+    const dashboard = await open(browser, 1360, 900), call = await open(browser, 1360, 900);
+    await dashboard.goto(URL);
+    await dashboard.getByRole("heading", { level: 1 }).waitFor();
+    assert.equal(await dashboard.getByRole("heading", { name: "Call Amma now." }).count(), 0);
+    await call.goto(`${URL}/call`);
+    await startTyping(call);
+    await say(call, "मुझे चक्कर आ रहा है");
+    // Sooner than the 10 second refresh, so this is the event.
+    await dashboard.getByRole("heading", { name: "Call Amma now." }).waitFor({ timeout: 4000 });
+    await call.close();
+    await dashboard.close();
+  }],
   ["a scanned prescription joins the schedule only after it is confirmed", async (browser) => {
     const page = await open(browser, 1360, 900);
     await page.goto(`${URL}/medicines`);
@@ -157,6 +294,17 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.unroute("**/api/**");
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByRole("heading", { name: "The first puran poli" }).waitFor();
+    await page.close();
+  }],
+  ["a page that fails to load leaves the rest of the app standing", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    expected.push(/dynamically imported module/);
+    await page.route("**/assets/Trends-*.js", (route) => route.abort());
+    await page.goto(URL);
+    await page.getByRole("link", { name: "Trends" }).click();
+    await page.getByRole("alert").getByText("This page hit a problem").waitFor();
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("heading", { name: "Amma's profile" }).waitFor();
     await page.close();
   }],
 ];

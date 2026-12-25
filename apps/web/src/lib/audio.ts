@@ -1,4 +1,5 @@
 import type { Speech } from "@haalchaal/sarvam/types";
+import { browserCode, longestWait, type Outcome, pickVoice, sentences } from "./voice.ts";
 
 /** Shared 0 to 1 loudness that the visuals read on every frame. */
 export const level = { value: 0 };
@@ -7,8 +8,26 @@ let context: AudioContext | null = null;
 /** Must first run inside a click, or browsers keep audio muted. */
 export function unlockAudio(): AudioContext {
   context ??= new AudioContext();
-  if (context.state === "suspended") void context.resume();
+  // Safari adds "interrupted", after a phone call for example.
+  if (context.state !== "running") void context.resume().catch(() => {});
+  void loadVoices();
   return context;
+}
+
+/** Two soft notes for a new alert. Silent until something on the page has been clicked. */
+export function chime(): void {
+  if (context?.state !== "running") return;
+  for (const [i, hz] of [659, 880].entries()) {
+    const at = context.currentTime + i * 0.18;
+    const note = context.createOscillator(), volume = context.createGain();
+    note.frequency.value = hz;
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(0.12, at + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.6);
+    note.connect(volume).connect(context.destination);
+    note.start(at);
+    note.stop(at + 0.65);
+  }
 }
 
 function meter(source: AudioNode, ctx: AudioContext): () => void {
@@ -27,66 +46,114 @@ function meter(source: AudioNode, ctx: AudioContext): () => void {
   return () => { cancelAnimationFrame(frame); analyser.disconnect(); level.value = 0; };
 }
 
-const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
+export const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
   if (signal.aborted) return done();
-  const timer = setTimeout(done, ms);
-  signal.addEventListener("abort", () => { clearTimeout(timer); done(); }, { once: true });
+  const finish = () => { clearTimeout(timer); signal.removeEventListener("abort", finish); done(); };
+  const timer = setTimeout(finish, ms);
+  signal.addEventListener("abort", finish);
 });
-export { pause };
 
-async function playBulbul(base64: string, signal: AbortSignal): Promise<void> {
+/** Its message is written for the person using the app. */
+export class SoundError extends Error {}
+
+async function playBulbul(base64: string, signal: AbortSignal): Promise<Outcome> {
   const ctx = unlockAudio();
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), pause(1000, signal)]);
+  if (signal.aborted) return "stopped";
+  if ((ctx.state as string) !== "running") throw new SoundError("Sound is blocked in this tab. Click the page and try again.");
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   const buffer = await ctx.decodeAudioData(bytes.buffer);
-  if (signal.aborted) return;
+  if (signal.aborted) return "stopped";
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   source.connect(ctx.destination);
   const stopMeter = meter(source, ctx);
-  await new Promise<void>((done) => {
-    source.onended = () => done();
-    signal.addEventListener("abort", () => source.stop(), { once: true });
-    source.start();
-  });
+  const over = new AbortController();
+  const finish = () => over.abort();
+  signal.addEventListener("abort", finish);
+  source.onended = finish;
+  source.start();
+  // If the sound device stalls, "ended" never comes.
+  await pause(buffer.duration * 1000 + 1500, over.signal);
+  signal.removeEventListener("abort", finish);
+  source.stop();
+  source.disconnect();
   stopMeter();
+  return signal.aborted ? "stopped" : "spoken";
 }
 
-/** Demo Mode's voice. Falls back to a silent, timed pause if the browser has no voice for the language. */
-async function playBrowserVoice(text: string, languageCode: string, pitch: number, signal: AbortSignal): Promise<void> {
-  const reading = Math.min(9000, 700 + text.length * 55);
+let voices: Promise<void> | null = null;
+/** Chrome fills its voice list only after the first ask. */
+function loadVoices(): Promise<void> {
+  return voices ??= new Promise((done) => {
+    const synth = window.speechSynthesis;
+    if (!synth || synth.getVoices().length) return done();
+    synth.addEventListener("voiceschanged", () => done(), { once: true });
+    setTimeout(done, 1000);
+  });
+}
+
+/** Kept here because Chrome can drop onend for an utterance that nothing refers to. */
+const speaking = new Set<SpeechSynthesisUtterance>();
+
+/** Demo Mode's voice. Says so when the browser can't speak the language. */
+async function playBrowserVoice(text: string, languageCode: string, pitch: number, signal: AbortSignal): Promise<Outcome> {
+  await loadVoices();
+  if (signal.aborted) return "stopped";
   const synth = window.speechSynthesis;
-  const prefix = languageCode.replace("od-", "or-").slice(0, 2);
-  const voices = synth?.getVoices().filter((v) => v.lang.toLowerCase().startsWith(prefix)) ?? [];
+  const voice = pickVoice(synth?.getVoices() ?? [], languageCode);
+  if (!voice) return "no-voice";
   const started = performance.now();
   let frame = requestAnimationFrame(function pulse(now) {
     const t = (now - started) / 1000;
     level.value = 0.3 + 0.2 * Math.sin(t * 9) + 0.15 * Math.sin(t * 23);
     frame = requestAnimationFrame(pulse);
   });
-  const end = new AbortController();
-  const finish = () => end.abort();
-  signal.addEventListener("abort", finish, { once: true });
-  if (voices[0]) {
-    const utterance = new SpeechSynthesisUtterance(text);
-    Object.assign(utterance, { voice: voices[0], lang: voices[0].lang, rate: 0.92, pitch });
-    utterance.onend = finish;
-    utterance.onerror = finish;
-    synth.speak(utterance);
-    // Some browsers never fire onend, so never wait more than twice the reading time.
-    await pause(reading * 2, end.signal);
-    synth.cancel();
-  } else {
-    await pause(reading * 0.6, end.signal);
+  const silence = () => synth.cancel();
+  signal.addEventListener("abort", silence, { once: true });
+  try {
+    for (const part of sentences(text)) {
+      const over = new AbortController();
+      let result: "ended" | "failed" | null = null;
+      const utterance = new SpeechSynthesisUtterance(part);
+      speaking.add(utterance);
+      Object.assign(utterance, { voice, lang: voice.lang, rate: 0.92, pitch });
+      utterance.onend = () => { result ??= "ended"; over.abort(); };
+      utterance.onerror = () => { result ??= "failed"; over.abort(); };
+      signal.addEventListener("abort", () => over.abort(), { once: true, signal: over.signal });
+      synth.speak(utterance);
+      await pause(longestWait(part), over.signal);
+      if (signal.aborted) return "stopped";
+      if ((result as string | null) === "failed") return "failed";
+      if (!result) synth.cancel(); // it never said it had finished
+    }
+    return "spoken";
+  } finally {
+    signal.removeEventListener("abort", silence);
+    speaking.clear();
+    cancelAnimationFrame(frame);
+    level.value = 0;
   }
-  signal.removeEventListener("abort", finish);
-  cancelAnimationFrame(frame);
-  level.value = 0;
 }
 
-export async function play(speech: Speech | null, text: string, languageCode: string, signal: AbortSignal, pitch = 1): Promise<void> {
-  if (signal.aborted) return;
-  if (speech?.audioBase64) return playBulbul(speech.audioBase64, signal);
-  return playBrowserVoice(text, languageCode, pitch, signal);
+/** One voice at a time, everywhere in the app. */
+let current: AbortController | null = null;
+
+/** Plays Bulbul's audio, or the browser's own voice when there is none. A new line stops the one before it. */
+export async function play(speech: Speech | null, text: string, languageCode: string, signal: AbortSignal, pitch = 1): Promise<Outcome> {
+  if (signal.aborted) return "stopped";
+  current?.abort();
+  const own = current = new AbortController();
+  const follow = () => own.abort();
+  signal.addEventListener("abort", follow, { once: true });
+  try {
+    return await (speech?.audioBase64 ? playBulbul(speech.audioBase64, own.signal) : playBrowserVoice(text, languageCode, pitch, own.signal));
+  } finally {
+    signal.removeEventListener("abort", follow);
+    if (current === own) current = null;
+  }
 }
 
 export interface Recording { audio: Blob; hint: string }
@@ -95,13 +162,17 @@ export interface Recorder { done: Promise<Recording>; stop: () => void; cancel: 
 const MAX_MS = 28_000; // Saaras REST accepts up to 30 seconds
 const SILENCE_MS = 2_200; // older speakers pause mid-sentence, so wait
 const SPEECH_LEVEL = 0.12;
+const NOTHING_MS = 10_000;
+
+/** In Demo Mode the browser does the listening, and Firefox can't. */
+export const browserCanListen = () => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition);
 
 /** Browser speech recognition, used only in Demo Mode because there is no Saaras to hear the audio. */
 function listenInBrowser(languageCode: string): { text: () => string; stop: () => Promise<void> } {
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
   if (!Recognition) return { text: () => "", stop: async () => {} };
   const recognition = new Recognition();
-  recognition.lang = languageCode;
+  recognition.lang = browserCode(languageCode);
   recognition.continuous = true;
   recognition.interimResults = true;
   let heard = "";
@@ -122,45 +193,62 @@ function listenInBrowser(languageCode: string): { text: () => string; stop: () =
   };
 }
 
-/** Records one turn. Stops on request, after a pause, or at Saaras's length limit. */
-export async function record(languageCode: string, useBrowserRecognition: boolean): Promise<Recorder> {
+const MIC_PROBLEM: Record<string, string> = {
+  NotAllowedError: "The microphone is blocked. Allow it in your browser's address bar, or type instead.",
+  NotFoundError: "No microphone was found. You can type instead.",
+  NotReadableError: "The microphone is in use by another app or failed to start. You can type instead.",
+};
+
+/** Records one turn. Stops on request, after a pause, or at Saaras's length limit. `onStop` runs as soon as it stops listening. */
+export async function record(languageCode: string, useBrowserRecognition: boolean, onStop: () => void): Promise<Recorder> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't record audio. Type instead.");
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch (error) {
-    const denied = error instanceof DOMException && error.name === "NotAllowedError";
-    throw new Error(denied ? "The microphone is blocked. Allow it in your browser's address bar, or type instead." : "No microphone was found. You can type instead.");
+    throw new Error(MIC_PROBLEM[error instanceof DOMException ? error.name : ""] ?? "The microphone could not be opened. You can type instead.");
   }
+  const release = () => { for (const track of stream.getTracks()) track.stop(); };
+  try {
+    return listen(stream, release, useBrowserRecognition ? listenInBrowser(languageCode) : null, onStop);
+  } catch {
+    release();
+    throw new Error("This browser can't record audio. Type instead.");
+  }
+}
+
+function listen(stream: MediaStream, release: () => void, recognition: ReturnType<typeof listenInBrowser> | null, onStop: () => void): Recorder {
+  const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
+  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.start();
   const ctx = unlockAudio();
   const source = ctx.createMediaStreamSource(stream);
   const stopMeter = meter(source, ctx);
-  const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
-  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
-  const recognition = useBrowserRecognition ? listenInBrowser(languageCode) : null;
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
 
   const started = performance.now();
   let lastSpeech = 0;
+  let ending: "cancelled" | "nothing" | null = null;
+  const stop = () => { if (recorder.state !== "inactive") recorder.stop(); };
   const watch = setInterval(() => {
     const now = performance.now();
-    if (level.value > SPEECH_LEVEL) lastSpeech = now;
+    if (level.value > SPEECH_LEVEL || (!lastSpeech && recognition?.text())) lastSpeech = now;
+    if (!lastSpeech && now - started > NOTHING_MS) { ending ??= "nothing"; stop(); }
     if (now - started > MAX_MS || (lastSpeech && now - lastSpeech > SILENCE_MS)) stop();
   }, 120);
-  const stop = () => { if (recorder.state !== "inactive") recorder.stop(); };
-  let cancelled = false;
   const done = new Promise<Recording>((resolve, reject) => {
     recorder.onstop = async () => {
       clearInterval(watch);
       stopMeter();
       source.disconnect();
-      for (const track of stream.getTracks()) track.stop();
+      release();
+      if (ending !== "cancelled") onStop();
       await recognition?.stop();
-      if (cancelled) reject(new DOMException("Cancelled", "AbortError"));
+      if (ending === "cancelled") reject(new DOMException("Cancelled", "AbortError"));
+      else if (ending === "nothing") reject(new Error("We didn't hear anything. Try again a little closer to the microphone, or type instead."));
       else resolve({ audio: new Blob(chunks, { type: recorder.mimeType || "audio/webm" }), hint: recognition?.text() ?? "" });
     };
   });
-  recorder.start();
-  return { done, stop, cancel: () => { cancelled = true; stop(); } };
+  return { done, stop, cancel: () => { ending = "cancelled"; stop(); } };
 }

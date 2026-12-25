@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Tiro Devanagari Hindi", "Anek Tamil Variable", Georgia, serif;
-  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Tamil Variable", "Noto Sans", system-ui, sans-serif;
+  --font-display: "Tiro Devanagari Hindi", "Anek Tamil Variable", "Anek Bangla Variable", "Anek Telugu Variable", "Anek Kannada Variable", "Anek Gujarati Variable", "Anek Gurmukhi Variable", "Anek Malayalam Variable", "Anek Odia Variable", Georgia, serif;
+  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Tamil Variable", "Anek Bangla Variable", "Anek Telugu Variable", "Anek Kannada Variable", "Anek Gujarati Variable", "Anek Gurmukhi Variable", "Anek Malayalam Variable", "Anek Odia Variable", "Noto Sans", system-ui, sans-serif;
 
   --color-sand: #f4ead9;
   --color-paper: #fffaf0;
@@ -44,6 +44,9 @@
   .field {
     @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-ink placeholder:text-soft/70;
   }
+  .field:disabled { opacity: 0.55; cursor: not-allowed; }
+  /* Room for marks stacked above and below the letters. Tailwind's text sizes read --tw-leading. */
+  .native { --tw-leading: 1.7; line-height: 1.7; }
 }
 
 @keyframes kolam-draw { to { stroke-dashoffset: -1; } }

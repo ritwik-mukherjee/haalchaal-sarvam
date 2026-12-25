@@ -1,14 +1,15 @@
 import { LANGUAGES, TRANSLATE_TARGETS } from "@haalchaal/sarvam/languages";
 import type { Memory } from "@haalchaal/server/types";
 import { Square, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { api, useMemories } from "../api.ts";
+import { api, ApiError, useMemories, useStatus } from "../api.ts";
 import { Kolam } from "../components/Kolam.tsx";
 import { useParent } from "../components/Shell.tsx";
 import { Button, buttonClass, Loaded, Native, PageTitle } from "../components/ui.tsx";
-import { play, unlockAudio } from "../lib/audio.ts";
+import { play, SoundError, unlockAudio } from "../lib/audio.ts";
 import { cx, dayOf } from "../lib/format.ts";
+import { silentNote } from "../lib/voice.ts";
 
 const THEME = {
   childhood: { label: "Childhood", band: "bg-memory" }, recipe: { label: "Family recipe", band: "bg-terracotta" },
@@ -19,11 +20,14 @@ const THEME = {
 
 export function Memories() {
   const { parent } = useParent();
+  /** Shared by every story, so starting one stops another, even while its audio is still being fetched. */
+  const sound = useRef<AbortController | null>(null);
+  useEffect(() => () => sound.current?.abort(), []);
   return (
     <>
       <PageTitle title={`${parent.calledAs}'s stories`}>When {parent.calledAs} shares a memory on a call, it is kept here in the original words, with a translation beside it.</PageTitle>
       <Loaded query={useMemories(parent.id)}>
-        {(list) => (list.length ? <div className="space-y-7">{list.map((m) => <Story key={m.id} memory={m} />)}</div> : (
+        {(list) => (list.length ? <div className="space-y-7">{list.map((m) => <Story key={m.id} memory={m} sound={sound} />)}</div> : (
           <div className="rounded-3xl bg-paper p-8">
             <h2 className="text-2xl">No stories yet</h2>
             <p className="mt-1 mb-5 text-soft">Ask about a festival, a first job or a favourite dish on the next call.</p>
@@ -35,7 +39,8 @@ export function Memories() {
   );
 }
 
-function Story({ memory: m }: { memory: Memory }) {
+function Story({ memory: m, sound }: { memory: Memory; sound: RefObject<AbortController | null> }) {
+  const demo = useStatus().data?.mode === "demo";
   const theme = THEME[m.theme];
   const language = LANGUAGES[m.language];
   const [target, setTarget] = useState("en-IN");
@@ -43,8 +48,7 @@ function Story({ memory: m }: { memory: Memory }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
-  const sound = useRef<AbortController | null>(null);
-  useEffect(() => () => sound.current?.abort(), []);
+  const [soundNote, setSoundNote] = useState<string | null>(null);
   const translation = extra[target] ?? m.translations[target];
 
   const translate = async (code: string) => {
@@ -63,14 +67,15 @@ function Story({ memory: m }: { memory: Memory }) {
   const listen = async () => {
     if (playing) { sound.current?.abort(); return; }
     unlockAudio();
+    sound.current?.abort();
     const controller = new AbortController();
     sound.current = controller;
-    setPlaying(true); setError(null);
+    setPlaying(true); setSoundNote(null);
     try {
       const { audio } = await api.memorySpeech(m.id);
-      await play(audio, m.original, language.code, controller.signal);
+      setSoundNote(silentNote(await play(audio, m.original, language.code, controller.signal), m.language, "story", demo));
     } catch (e) {
-      setError((e as Error).message);
+      if (!controller.signal.aborted) setSoundNote(e instanceof ApiError || e instanceof SoundError ? e.message : "This story could not be played.");
     } finally {
       setPlaying(false);
     }
@@ -87,6 +92,7 @@ function Story({ memory: m }: { memory: Memory }) {
           <div><h2 className="text-3xl">{m.title}</h2><p className="text-soft">Told in {language.label}, {dayOf(m.createdAt)}</p></div>
           <Button kind="secondary" onClick={listen} aria-pressed={playing}>{playing ? <><Square className="size-4 fill-current" aria-hidden />Stop</> : <><Volume2 className="size-5" aria-hidden />Listen</>}</Button>
         </div>
+        {soundNote && <p role="status" className="mt-3 text-soft">{soundNote}</p>}
         <div className="mt-6 grid gap-8 lg:grid-cols-2">
           <Native lang={language.code} className="block font-display text-xl leading-[1.75]">{m.original}</Native>
           <div className="border-line max-lg:border-t max-lg:pt-6 lg:border-l lg:pl-8">
@@ -96,7 +102,7 @@ function Story({ memory: m }: { memory: Memory }) {
               </select>
             </label>
             <div aria-live="polite" className="mt-3 text-lg leading-relaxed">
-              {busy ? <p className="text-soft">Translating</p> : translation ? <p lang={target}>{translation}</p>
+              {busy ? <p className="text-soft">Translating</p> : translation ? <p><Native lang={target}>{translation}</Native></p>
                 : <p className="text-soft">{error ?? "Not translated yet."} {!error && <button type="button" className="font-semibold text-terracotta underline underline-offset-4" onClick={() => void translate(target)}>Translate now</button>}</p>}
             </div>
           </div>

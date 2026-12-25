@@ -7,6 +7,8 @@ export interface Parent {
   id: string; name: string; calledAs: string; relation: string; age: number; city: string;
   childName: string; childCity: string; childTimezone: string;
   language: LanguageId; voice: string;
+  /** The parent's own number, so the child can ring them. May be empty. */
+  phone: string;
   /** HH:MM in India. */
   callTime: string;
   conditions: string; about: string; contacts: Contact[];
@@ -56,7 +58,34 @@ export interface Dashboard {
   /** Whether Prism checked the latest call. `unchecked` counts parent turns it did not answer. */
   safety: { turns: number; unchecked: number; reviewed: boolean };
   latestCall: CallRecord | null;
+  /** Up to three things to ask on a real call, from what the parent said. Never a health worry. */
+  talkingPoints: TalkingPoint[];
+  /** Things the parent asked for, or was told the family would hear about, and nobody has done yet. */
+  openAsks: Ask[];
+  family: FamilyCalls;
+  /** The five newest family messages. */
+  messages: FamilyMessage[];
 }
+
+export interface TalkingPoint { topic: string; why: string; /** A question to ask, in the parent's language. */ opener: Bilingual | null }
+export interface Ask { id: string; what: string; /** The person asked for, or "" */ who: string; quote: Bilingual; createdAt: string; doneAt: string | null }
+/** Real calls between the family and the parent. The number this app exists to raise. */
+export interface FamilyCalls {
+  lastSpoke: { date: string; who: string; daysAgo: number } | null;
+  thisWeek: number; lastWeek: number;
+  /** Mean mood on the day of a real call or the day after, against other days. Null under three days in either group. */
+  moodEffect: { after: number; otherwise: number; days: number } | null;
+}
+export interface FamilyMessage {
+  id: string; from: string; text: string;
+  /** What the companion will say, in the parent's language. Null when there is no translation, so it is read as written. */
+  spoken: string | null;
+  status: "waiting" | "delivered" | "answered";
+  createdAt: string; deliveredAt: string | null; reply: Bilingual | null;
+}
+
+/** A call in progress, for a dashboard that is open while the parent talks. GET /api/parents/:id/live */
+export interface LiveCall { call: { id: string; startedAt: string; language: LanguageId; turns: Turn[]; triage: Triage | null } | null }
 
 export interface TrendDay {
   date: string; taken: number; missed: number;
@@ -65,6 +94,8 @@ export interface TrendDay {
   mood: number | null; memory: number | null;
   /** Doses on the schedule that day, so unreported ones can be shown. */
   scheduled: number;
+  /** True when the family and the parent really spoke that day. */
+  familyCall: boolean;
   /** From the day's last finished call. */
   callId: string | null; label: string | null; summary: string | null; quote: Bilingual | null; meals: MealItem[];
 }
@@ -78,9 +109,15 @@ export interface Trends {
 export interface Memory {
   id: string; callId: string | null; title: string; theme: StoryTheme; era: string; language: LanguageId;
   original: string; translations: Record<string, string>; createdAt: string;
+  /** Turns that hold the parent's own recorded voice telling this story, in order. GET /api/turns/:id/audio */
+  voiceTurnIds: number[];
 }
 
-export interface CallStart { callId: string; opening: Turn; audio: Speech | null; telemetry: Telemetry[]; warnings: string[] }
+export interface CallStart {
+  callId: string; opening: Turn; audio: Speech | null;
+  /** The family message read out in the opening, if one was waiting. */
+  message: FamilyMessage | null;
+  telemetry: Telemetry[]; warnings: string[] }
 export interface TurnResult {
   parent: Turn;
   /** Live scenarios only: the parent's line as Bulbul spoke it before Saaras heard it. */
