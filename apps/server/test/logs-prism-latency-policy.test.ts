@@ -108,7 +108,7 @@ describe("one round trip fewer", () => {
     const total = performance.now() - began;
     expect(total).toBeGreaterThanOrEqual(3 * STEP - 5);
     expect(total).toBeLessThan(4 * STEP - 5); // was 4 steps
-    expect(turn.body.telemetry.map((t) => t.model)).toEqual(["sarvam-prism", "sarvam-105b-conversations", "bulbul:v4-flash", "mayura:v1", "mayura:v1"]);
+    expect(turn.body.telemetry.map((t) => t.model)).toEqual(["sarvam-prism", "sarvam-105b-conversations", "sarvam-prism", "bulbul:v4-flash", "mayura:v1", "mayura:v1"]);
     expect(turn.body.parent.english).toBeNull(); // unscripted text: Demo Mode has no translation, as before
   });
 });

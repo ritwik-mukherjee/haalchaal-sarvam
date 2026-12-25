@@ -104,7 +104,7 @@ describe("a call where Amma feels dizzy", () => {
   });
   it("reports every model that ran on a turn, in order", async () => {
     const { turns } = await playScenario("missed-bp", 1);
-    expect(turns[0]!.telemetry.map((t) => t.model)).toEqual(["saaras:v4", "sarvam-prism", "sarvam-105b-conversations", "bulbul:v4-flash", "mayura:v1", "mayura:v1"]);
+    expect(turns[0]!.telemetry.map((t) => t.model)).toEqual(["saaras:v4", "sarvam-prism", "sarvam-105b-conversations", "sarvam-prism", "bulbul:v4-flash", "mayura:v1", "mayura:v1"]);
   });
   it("updates medicines, mood and alerts when the call ends", async () => {
     const { callId } = await playScenario("missed-bp");

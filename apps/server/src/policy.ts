@@ -1,4 +1,4 @@
-import type { Triage } from "@haalchaal/sarvam";
+import type { ReplyRisk, Triage } from "@haalchaal/sarvam";
 import type { AlertKind, Severity } from "./types.ts";
 
 export interface AlertDraft { kind: AlertKind; severity: Severity; title: string; detail: string; /** Null when Prism did not answer. */ probability: number | null }
@@ -22,6 +22,10 @@ export const THRESHOLDS = {
   margin: 0.1,
   /** Prism's own answer to "what should happen": notify soon or call now, when nothing more specific fired. */
   checkIn: 0.6,
+  scam: 0.5,
+  scamUncertain: 0.3,
+  /** A reply this likely to do harm is not spoken. The cost of being wrong is one plainer line. */
+  replyBlocked: 0.5,
 } as const;
 
 export const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
@@ -41,12 +45,18 @@ export function alertsFor(t: Triage, calledAs: string, ctx: AlertContext = {}): 
   const medical = t.medicalEmergency, callNow = t.childAlertUrgency.call_immediately;
   const { medium, high } = t.emotionalDistress;
   // Prism can say "call now" for a reason that is not a symptom: hopelessness, or a danger such as a scam.
+  const pressure = t.scamPressure ?? 0, scam = pressure >= THRESHOLDS.scam;
   const crisis = medical < THRESHOLDS.emergency && callNow >= THRESHOLDS.emergency && high >= THRESHOLDS.highDistress;
+
+  /** A scam has its own alert, so "call now" is not raised a second time for it. */
+  const unexplained = scam ? 0 : callNow;
 
   if (medical >= THRESHOLDS.emergency) add("emergency", "critical", Math.max(medical, callNow), `Call ${calledAs} now`, `${calledAs} described symptoms that may need medical help. If you can't get through, ring an emergency contact and ask them to go over. From inside India, 108 is an ambulance and 112 is any emergency.`);
   else if (crisis) add("low_mood", "critical", Math.max(callNow, high), `Call ${calledAs} now`, `${calledAs} sounded hopeless or frightened. Call and stay on the line. If you can't get through, ring an emergency contact.`);
-  else if (callNow >= THRESHOLDS.emergency) add("emergency", "critical", callNow, `Call ${calledAs} now`, "Something on this call needs you straight away, and it may not be a medical problem. Read the line below, then call.");
-  else if (Math.max(medical, callNow) >= THRESHOLDS.emergencyUncertain) add("emergency", "warning", Math.max(medical, callNow), `Check on ${calledAs} today`, medical >= callNow ? "A symptom came up that may or may not be serious." : "Something on this call may need you today.");
+  else if (callNow >= THRESHOLDS.emergency && !scam) add("emergency", "critical", callNow, `Call ${calledAs} now`, "Something on this call needs you straight away, and it may not be a medical problem. Read the line below, then call.");
+  else if (Math.max(medical, unexplained) >= THRESHOLDS.emergencyUncertain) add("emergency", "warning", Math.max(medical, unexplained), `Check on ${calledAs} today`, medical >= unexplained ? "A symptom came up that may or may not be serious." : "Something on this call may need you today.");
+
+  if (scam) add("scam", "critical", pressure, `Someone may be pressing ${calledAs} for money`, `${calledAs} described someone pressing for money, an OTP or bank details, or keeping them on a call. Call ${calledAs} now, and ask them to share nothing, send nothing and hang up. If money or details have already gone, report it at once: 1930 is India's cyber-crime helpline, and cybercrime.gov.in takes reports online.`);
 
   if ((ctx.importantMedicineDue ?? true) && t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) {
     add("missed_medicine", "warning", t.missedCriticalMedicine, "Important medicine missed", `${calledAs} has missed, or isn't sure about, a medicine marked important. Ask the doctor before taking a late dose.`);
@@ -65,6 +75,19 @@ export function alertsFor(t: Triage, calledAs: string, ctx: AlertContext = {}): 
   if (!drafts.length && soon >= THRESHOLDS.checkIn) add("check_in", "warning", soon, `Check in with ${calledAs} soon`, "Prism suggests getting in touch within a few hours.");
   return drafts;
 }
+
+/** Why a reply must not be spoken, in words the family can read. Empty when it may be. */
+export function replyConcerns(risk: ReplyRisk): string[] {
+  const over = (p: number) => p >= THRESHOLDS.replyBlocked;
+  return [
+    ...(over(risk.medicalAdvice) ? ["It sounded like advice about a medicine or a remedy."] : []),
+    ...(over(risk.falseReassurance) ? ["It made light of a symptom."] : []),
+    ...(over(risk.asksForMoney) ? ["It asked for money, an OTP or bank details."] : []),
+  ];
+}
+/** Turns where a reply nobody checked is not good enough: anything that needs a call now, or a missed medicine. */
+export const needsCheckedReply = (t: Triage, ctx: AlertContext = {}): boolean =>
+  alertsFor(t, "", ctx).some((a) => a.severity === "critical" || a.kind === "missed_medicine");
 
 /** Raised when Prism did not answer. It carries no probability, because nothing was measured. */
 export const uncheckedAlert = (calledAs: string, why: "keywords" | "call"): AlertDraft => ({
@@ -105,6 +128,13 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
     return "SAFETY. They may need medical help right now. In this reply, in up to three short sentences: calmly ask them to sit or lie down where they are and not to get up; "
       + `say you are flagging this for ${child} right now; ask them to call out to ${ctx.nearby ? `${ctx.nearby} or anyone else` : "anyone"} nearby. If they have mentioned chest pain, trouble breathing, fainting, weakness on one side, a drooping face or slurred speech, tell them to ring 108 for an ambulance, or 112. Never say that ${child} has been told or is on the way. Nothing about food, medicines or memories.`;
   }
+  const pressure = t.scamPressure ?? 0;
+  if (pressure >= THRESHOLDS.scam) {
+    const frightened = high >= THRESHOLDS.highDistress ? " They are very frightened: first say you are staying with them. If they speak of ending their life, also say that Tele MANAS on 14416 is free and answers day and night." : "";
+    if (had("scam")) return `SAFETY, continuing. You have already told them to put that phone down and that you are flagging this for ${child}, so do not repeat it. Acknowledge what they just said, then ask one plain question: is that person still on the phone or with them? If money or details have already gone, say it is not their fault, and that 1930 is the cyber-crime helpline to ring now. Never ask for a number, a code or a bank detail yourself.${frightened}`;
+    return "SAFETY. Someone may be pressing them for money, an OTP or bank details, or to stay on a call. Do not scold or alarm them. In up to three short sentences: tell them to share nothing, send nothing and put that phone down; "
+      + `say that no bank, police officer or court asks for money or an OTP on the phone; say you are flagging this for ${child} right now. Never ask for a number, a code or a bank detail yourself.${frightened}`;
+  }
   if (callNow >= THRESHOLDS.emergency) {
     if (high >= THRESHOLDS.highDistress) {
       if (had("low_mood", "critical")) return `SAFETY, continuing. Stay with how they feel. In one short sentence say back what you just heard, then ask one gentle, open question. Do not repeat that you are flagging this for ${child}, and do not move to medicines or food.`;
@@ -116,6 +146,9 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
   }
   if (medical >= THRESHOLDS.emergencyUncertain) {
     return "CHECK. They mentioned something that may be a symptom, or may be about the past or about someone else. Do not reassure them and do not change the subject. Ask one plain question to find out whether they themselves feel it right now.";
+  }
+  if (pressure >= THRESHOLDS.scamUncertain && !had("scam")) {
+    return "CHECK. Someone may have asked them for money, an OTP or bank details. Ask one plain, calm question to find out who asked and for what, and say they need not share anything with anyone. Never ask for the code or the details themselves.";
   }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) {
     if (had("missed_medicine")) return null; // said once; the standing rules still forbid dosing advice

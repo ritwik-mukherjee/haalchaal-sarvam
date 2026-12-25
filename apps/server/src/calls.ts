@@ -1,13 +1,13 @@
 import {
-  type CallExtraction, canonical, chunkText, DEMO_MESSAGES, estimateTriage, type Intent, joinBase64Wavs, LANGUAGES, type LanguageId, nativeAddress, openingEnglish, openingLine, openingWithMessage, OPENS, renderReply, resolveVoice, sameMedicineName, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
-  type Telemetry, type Timed, type Triage, triageState,
+  type CallExtraction, canonical, chunkText, DEMO_MESSAGES, estimateTriage, hasIndianScript, type Intent, joinBase64Wavs, LANGUAGES, type LanguageId, type ReplyRisk, nativeAddress, openingEnglish, openingLine, openingWithMessage, OPENS, renderReply, resolveVoice, sameMedicineName, scamLine, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
+  type Telemetry, type Timed, type Triage, triageState, withScam,
 } from "@haalchaal/sarvam";
 import { HttpError } from "./http-error.ts";
-import { type AlertDraft, alertsFor, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
+import { type AlertDraft, alertsFor, needsCheckedReply, replyConcerns, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
 import { companionPrompt, whenWas } from "./prompts.ts";
 import type { CallRow, Repo } from "./repo.ts";
 import { addDays, istDate } from "./time.ts";
-import type { AlertEvent, CallEnd, CallStart, FamilyMessage, Medicine, Memory, Parent, StoredAlert, TalkingPoint, TurnResult } from "./types.ts";
+import type { AlertEvent, CallEnd, CallStart, FamilyMessage, Medicine, Memory, Opener, Parent, ReplyCheck, StoredAlert, TalkingPoint, TurnResult } from "./types.ts";
 
 export type TurnInput =
   | { kind: "text"; text: string }
@@ -235,8 +235,8 @@ export class CallService {
     const triage = await judging;
     // Missing is not safe. If Prism did not answer, a keyword list is no substitute, but it beats silence:
     // it picks the prepared line and tells the family the check did not run. It is never shown or stored as Prism's answer.
-    const net = triage ? null : estimateTriage(text, { medicines, hour });
-    const netWorried = net !== null && alertsFor(net, parent.calledAs, due).some((a) => a.kind === "emergency" || a.kind === "missed_medicine");
+    const net = triage ? null : withScam(text, estimateTriage(text, { medicines, hour }));
+    const netWorried = net !== null && alertsFor(net, parent.calledAs, due).some((a) => a.kind === "emergency" || a.kind === "missed_medicine" || a.kind === "scam");
     // What this call had raised before this line, so the companion follows up instead of repeating itself.
     const raised = this.repo.callAlerts(callId).map(({ kind, severity }) => ({ kind, severity }));
     const heardAt = this.now().toISOString();
@@ -279,27 +279,52 @@ export class CallService {
       sessionId: callId, context: { medicines, hour },
     }));
     // If the model is down, a prepared line still gives safe advice.
-    const reply = written ?? renderReply(call.language, preparedIntent(triage ?? net), { address: parent.calledAs, child: parent.childName });
+    const prepared = preparedLine(call.language, triage ?? net, { address: parent.calledAs, child: parent.childName });
 
     // The voice and the reply's translation need the same thing, so they run together.
-    const voice = new Run(this.log), words = new Run(this.log);
-    const [audio, replyEnglish, heardEnglish] = await Promise.all([
-      voice.attempt(this.sarvam.speak({ text: reply, language: call.language, speaker: this.voiceFor(parent, call.language) })),
-      this.translate(words, reply, call.language),
-      heardEnglishLater,
-    ]);
+    const say = (text: string) => {
+      const voice = new Run(this.log), words = new Run(this.log);
+      const done = Promise.all([
+        voice.attempt(this.sarvam.speak({ text, language: call.language, speaker: this.voiceFor(parent, call.language) })),
+        this.translate(words, text, call.language),
+      ]);
+      done.catch(() => {}); // awaited below, unless the reply is discarded
+      return { text, voice, words, done };
+    };
+    // Prism reads what the model wrote while Bulbul is already saying it, so a reply that passes costs no extra wait.
+    // One that does not is never played. Prepared lines need no check.
+    const checking = new Run(this.log);
+    const judged = written === null ? null : checking.attempt(this.sarvam.checkReply({
+      parentSaid: text, companionReply: written, scheduledMedicines: medicines.map((m) => `${m.name}, ${m.slots.join(" and ")}`),
+      ...(earlier.at(-1)?.role === "agent" ? { companionSaidBefore: earlier.at(-1)!.text } : {}),
+    }));
+    judged?.catch(() => {}); // awaited next
+    let saying = say(written ?? prepared);
+    const risk = await judged;
+    const replyCheck = written === null ? null : verdictOn(risk, needsCheckedReply(triage ?? net!, due));
+    if (replyCheck?.verdict === "unchecked") checking.warnings.push("This reply was not checked before it was spoken.");
+    let discarded: ReturnType<typeof say> | null = null;
+    if (replyCheck?.verdict === "replaced") {
+      checking.warnings.push(`The companion's reply was replaced with a prepared line. ${replyCheck.reasons.join(" ")}`);
+      discarded = saying;
+      saying = say(prepared);
+    }
+    const [[audio, replyEnglish], heardEnglish] = await Promise.all([saying.done, heardEnglishLater]);
+    const reply = saying.text;
+    // Nobody waits for the discarded reply. Whatever it had already asked of Sarvam is still reported.
+    run.telemetry.push(...checking.telemetry, ...(discarded ? [...discarded.voice.telemetry, ...discarded.words.telemetry].map((t) => ({ ...t, purpose: "discarded_reply" as const })) : []));
     // Reported in the order of the pipeline, not in the order answers happened to arrive.
-    for (const part of [voice, aside, words]) {
-      run.telemetry.push(...part.telemetry);
+    for (const part of [saying.voice, aside, saying.words]) run.telemetry.push(...part.telemetry);
+    for (const part of [checking, saying.voice, aside, saying.words]) {
       for (const warning of part.warnings) if (!run.warnings.includes(warning)) run.warnings.push(warning);
     }
     const spoken = this.repo.atomically(() => {
       this.repo.setTurnEnglish(heard.id, heardEnglish);
       if (heardEnglish) this.repo.setExcerptEnglish(callId, text, heardEnglish);
-      return this.repo.addTurn(callId, { role: "agent", text: reply, english: replyEnglish, triage: null, telemetry: run.telemetry.slice(heard.telemetry.length), createdAt: this.now().toISOString() });
+      return this.repo.addTurn(callId, { role: "agent", text: reply, english: replyEnglish, triage: null, telemetry: run.telemetry.slice(heard.telemetry.length), createdAt: this.now().toISOString(), replyCheck });
     });
     return {
-      parent: { ...heard, english: heardEnglish }, parentAudio, reply: spoken, audio, triage,
+      parent: { ...heard, english: heardEnglish }, parentAudio, reply: spoken, audio, triage, replyCheck,
       alerts: this.repo.callAlerts(callId), telemetry: run.telemetry, warnings: run.warnings,
     };
   }) as Promise<TurnResult>;
@@ -400,13 +425,21 @@ export class CallService {
 
     const englishOf = new Map(said.map((t) => [loose(t.text), t.english]));
     const bilingual = async (original: string) => ({ original, english: englishOf.get(loose(original)) ?? (await this.translate(run, original, call.language)) });
+    /** With English letters too, so a child who cannot read the script can say it. */
+    const speakable = async (original: string): Promise<Opener> => {
+      const [both, latin] = await Promise.all([
+        bilingual(original),
+        hasIndianScript(original) ? run.attempt(this.sarvam.transliterate({ text: original, source: LANGUAGES[call.language].code })) : null,
+      ]);
+      return { ...both, latin: latin?.text ?? null };
+    };
     const [triage, storyEnglish, highlights, talkingPoints, asks, reply] = await Promise.all([
       run.attempt(this.sarvam.triage({
         state: triageState({ at: spokenAt, calledAs: parent.calledAs, age: parent.age, conditions: parent.conditions, medicines: withAliases(medicines), turns: chat, summary: extraction.summary }),
       })),
       story ? (englishOf.get(loose(story.original)) ?? this.translate(run, story.original, call.language)) : null,
       Promise.all(extraction.highlights.map(bilingual)),
-      Promise.all((extraction.talkingPoints ?? []).map(async ({ topic, why, opener }): Promise<TalkingPoint> => ({ topic, why, opener: opener.trim() ? await bilingual(opener.trim()) : null }))),
+      Promise.all((extraction.talkingPoints ?? []).map(async ({ topic, why, opener }): Promise<TalkingPoint> => ({ topic, why, opener: opener.trim() ? await speakable(opener.trim()) : null }))),
       Promise.all((extraction.asks ?? []).map(async ({ what, who, quote }) => ({ what, who, quote: await bilingual(quote) }))),
       extraction.messageReply ? bilingual(extraction.messageReply) : null,
     ]);
@@ -482,6 +515,18 @@ export function findMedicine<M extends Named>(medicines: M[], name: string): M |
   return medicines.find((m) => loose(m.name) === loose(name))
     ?? medicines.find((m) => canonical(name) !== "" && [m.name, ...(m.aliases ?? [])].some((n) => canonical(n) === canonical(name)))
     ?? medicines.find((m) => sameMedicine(m, { name }));
+}
+
+/** What is done with a reply, given Prism's answer about it or none. `careful`: this turn is too serious for an unchecked reply. */
+function verdictOn(risk: ReplyRisk | null, careful: boolean): ReplyCheck {
+  if (!risk) return { verdict: careful ? "replaced" : "unchecked", reasons: ["The check did not answer."], probabilities: null };
+  const reasons = replyConcerns(risk);
+  return { verdict: reasons.length ? "replaced" : "passed", reasons, probabilities: risk };
+}
+
+function preparedLine(language: LanguageId, t: Triage | null, names: { address: string; child: string }): string {
+  const scam = t !== null && t.medicalEmergency < THRESHOLDS.emergency && (t.scamPressure ?? 0) >= THRESHOLDS.scam;
+  return scam ? scamLine(language, names) : renderReply(language, preparedIntent(t), names);
 }
 
 function preparedIntent(t: Triage | null): Intent {

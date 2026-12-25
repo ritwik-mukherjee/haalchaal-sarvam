@@ -14,7 +14,9 @@ export const MODELS = {
   translateWide: "sarvam-translate:v1",
 } as const;
 
-export type ModelId = (typeof MODELS)[keyof typeof MODELS];
+/** Transliteration has no model ID of its own, so telemetry names the endpoint. */
+export const TRANSLITERATE = "transliterate";
+export type ModelId = (typeof MODELS)[keyof typeof MODELS] | typeof TRANSLITERATE;
 export type SarvamMode = "live" | "demo";
 
 /** One record per model call. Shown in the call studio's telemetry bar. */
@@ -28,6 +30,8 @@ export interface Telemetry {
   ok: boolean;
   /** Real audio from an earlier identical request, so nothing was sent to Sarvam this time. */
   cached?: true;
+  /** Set when a model ran for something other than its usual job on a turn. */
+  purpose?: "reply_check" | "discarded_reply";
   error?: string;
 }
 
@@ -95,7 +99,21 @@ export interface Triage {
   emotionalDistress: Record<EmotionalDistress, number>;
   memoryConfusion: Record<MemoryConfusion, number>;
   childAlertUrgency: Record<AlertUrgency, number>;
+  /** Someone is pressing them for money, an OTP or bank details. Missing on calls saved by older versions. */
+  scamPressure?: number;
 }
+
+/** What Prism is shown to judge a reply before it is spoken. */
+export interface ReplyCheckInput {
+  parentSaid: string;
+  /** The companion's line before that, which a bare "yes" is answering. */
+  companionSaidBefore?: string;
+  companionReply: string;
+  /** "Telmisartan, morning" */
+  scheduledMedicines: string[];
+}
+/** Probabilities that a reply does something the companion must never do. */
+export interface ReplyRisk { medicalAdvice: number; falseReassurance: number; asksForMoney: number }
 
 export interface TriageMedicine { name: string; purpose: string; slots: Slot[] }
 
@@ -241,6 +259,12 @@ export interface Translation {
   target: string;
 }
 
+export interface TransliterateInput { text: string; /** BCP-47 code of the text's language. */ source: string }
+export interface Transliteration {
+  /** The text in English letters. Null when there is none to show. */
+  text: string | null;
+}
+
 export interface SarvamClient {
   readonly mode: SarvamMode;
   transcribe(input: TranscribeInput): Promise<Timed<Transcription>>;
@@ -248,6 +272,9 @@ export interface SarvamClient {
   converse(input: ConverseInput): Promise<Timed<string>>;
   extract(input: ExtractInput): Promise<Timed<CallExtraction>>;
   triage(input: TriageInput): Promise<Timed<Triage>>;
+  /** Judges a reply the conversation model has written, before the parent hears it. */
+  checkReply(input: ReplyCheckInput): Promise<Timed<ReplyRisk>>;
   scanPrescription(input: ScanInput): Promise<Timed<PrescriptionScan>>;
   translate(input: TranslateInput): Promise<Timed<Translation>>;
+  transliterate(input: TransliterateInput): Promise<Timed<Transliteration>>;
 }

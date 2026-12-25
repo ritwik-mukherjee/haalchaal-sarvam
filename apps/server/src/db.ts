@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS turns (
   english TEXT,
   triage TEXT,
   telemetry TEXT NOT NULL DEFAULT '[]',
+  reply_check TEXT,                 -- JSON ReplyCheck of a reply the model wrote; null when nothing needed checking
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS turns_by_call ON turns(call_id);

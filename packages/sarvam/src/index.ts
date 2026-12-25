@@ -16,6 +16,9 @@ export { chunkText, LiveSarvamClient } from "./live.ts";
 export { joinBase64Wavs, joinWavs, wavSeconds } from "./wav.ts";
 export { DemoSarvamClient } from "./demo.ts";
 export { estimateTriage } from "./demo-understanding.ts";
+export { withScam } from "./demo-scam.ts";
+export { hasIndianScript, openerLatin } from "./opener-latin.ts";
+export { scamLine } from "./scam-line.ts";
 
 /** Live when a key is present, unless Demo Mode is forced. */
 export function createSarvamClient(options: { apiKey?: string | undefined; forceDemo?: boolean }): SarvamClient {

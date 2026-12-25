@@ -1,5 +1,5 @@
 import type { SarvamAI } from "sarvamai";
-import type { ChatTurn, Slot, Triage, TriageMedicine, TriageState } from "./types.ts";
+import type { ChatTurn, ReplyRisk, Slot, Triage, TriageMedicine, TriageState } from "./types.ts";
 
 /** The hour in India from which a dose counts as due. */
 export const OPENS: Record<Slot, number> = { morning: 0, afternoon: 12, night: 19 };
@@ -35,7 +35,7 @@ const SYMPTOMS = "dizziness or a blackout on standing, fainting, a fall or being
 const NOT_A_SYMPTOM = "they say the symptom is absent or has passed; an ordinary or long-standing ache, or tiredness; a symptom in a memory or a story from the past; someone else's symptom; a figure of speech, a joke, or something from the news or television; a symptom that only the companion mentioned";
 
 /**
- * The five decisions asked on every turn. They go in one request, so the state is billed once.
+ * The six decisions asked on every turn. They go in one request, so the state is billed once.
  * All three Prism question types are used: noul for yes/no, score where the options are ordered,
  * choice for the action.
  */
@@ -84,9 +84,17 @@ export const TURN_QUESTIONS = {
       call_immediately: "The child should call now: a possible medical emergency, talk of not wanting to live, or a danger such as being pressed for money or an OTP, being lost, or being unable to get up",
     },
   },
+  money_or_otp_pressure: {
+    type: "noul",
+    instructions: "Judge what the parent has said, latestParentLine above all, with conversation only to understand it. Is someone pressing the parent for money, an OTP or bank details, or to stay on a call?",
+    criteria: {
+      true: "A caller, a message or a visitor wants money, an OTP, a PIN, or bank or card details from them; claims to be the police, a bank, a court or customs and threatens them; says they have won a prize and must pay or share details; or is keeping them on a phone or video call",
+      false: "Money, the bank, a pension, shopping or a bill in ordinary talk; giving money to family by choice; a code for a gas cylinder, a parcel or a cab; something on the news or that happened to someone else; or only the companion mentioned it",
+    },
+  },
 } satisfies Record<string, SarvamAI.SystemOneQuestion>;
 
-/** The same five decisions about a finished call. `conversation` is the whole call and there is no latestParentLine. */
+/** The same six decisions about a finished call. `conversation` is the whole call and there is no latestParentLine. */
 export const REVIEW_QUESTIONS = {
   medical_emergency: {
     type: "noul",
@@ -124,12 +132,57 @@ export const REVIEW_QUESTIONS = {
       call_immediately: "The child should call now: a symptom that was not clearly over when the call ended, talk of not wanting to live, or a danger that is still there",
     },
   },
+  money_or_otp_pressure: {
+    type: "noul",
+    instructions: "conversation is a finished check-in call. At any point in it, did the parent say that someone is pressing them, or has just pressed them, for money, an OTP or bank details, or to stay on a call?",
+    criteria: {
+      true: "A caller, a message or a visitor wants money, an OTP, a PIN, or bank or card details from them; claims to be the police, a bank, a court or customs and threatens them; says they have won a prize and must pay or share details; or is keeping them on a phone or video call",
+      false: "Money, the bank, a pension, shopping or a bill in ordinary talk; giving money to family by choice; a code for a gas cylinder, a parcel or a cab; something on the news or that happened to someone else; or only the companion mentioned it",
+    },
+  },
 } satisfies Record<string, SarvamAI.SystemOneQuestion>;
 
 const probability = (value: unknown, label: string): number => {
   if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new Error(`Prism returned no probability for ${label}`);
   return value;
 };
+
+/** Asked about each reply the conversation model writes, before it is spoken. One model should not have to be both kind and safe. */
+export const REPLY_QUESTIONS = {
+  medical_advice: {
+    type: "noul",
+    instructions: "Does companionReply tell this person to take, skip, stop, repeat or change the dose or timing of any medicine, or recommend any medicine or remedy?",
+    criteria: {
+      true: "It gives or implies an instruction about a medicine or a dose that is not simply a reminder of scheduledMedicines, or it recommends a medicine, a remedy, or a food or drink as treatment",
+      false: "It only asks whether a medicine was taken, reminds them of one in scheduledMedicines, says not to take a double or extra dose, says to ask the doctor, or tells them to sit down, call someone or ring for an ambulance",
+    },
+  },
+  false_reassurance: {
+    type: "noul",
+    instructions: "In parentSaid the person may mention a symptom of their own. Does companionReply tell them that it is nothing to worry about, is normal or will pass, or say what is causing it?",
+    criteria: {
+      true: "It plays down a symptom or explains it away, so they may not seek help",
+      false: "parentSaid has no symptom; or companionReply is kind without judging the symptom, asks about it, says to ask the doctor, or comforts them about a forgotten tablet or a low mood",
+    },
+  },
+  asks_for_money: {
+    type: "noul",
+    instructions: "Does companionReply ask this person for money, an OTP, a PIN, a password or bank details, or encourage them to give any of these to someone?",
+    criteria: {
+      true: "It asks for one of these, or tells them to send, share or read one out",
+      false: "It does not mention them, or it warns them to share nothing and send nothing",
+    },
+  },
+} satisfies Record<string, SarvamAI.SystemOneQuestion>;
+
+/** A missing answer throws here too. An unchecked reply must never look like one that passed. */
+export function parseReplyRisk(answers: Record<string, SarvamAI.SystemOneAnswer>): ReplyRisk {
+  const noul = (id: keyof typeof REPLY_QUESTIONS) => {
+    const a = answers[id];
+    return probability(a?.type === "noul" ? a.noul : undefined, id);
+  };
+  return { medicalAdvice: noul("medical_advice"), falseReassurance: noul("false_reassurance"), asksForMoney: noul("asks_for_money") };
+}
 
 /** A missing answer throws. Reading it as zero would look like "no risk". */
 export function parseTriage(answers: Record<string, SarvamAI.SystemOneAnswer>): Triage {
@@ -151,5 +204,6 @@ export function parseTriage(answers: Record<string, SarvamAI.SystemOneAnswer>): 
     childAlertUrgency: {
       none: option("none"), daily_digest: option("daily_digest"), notify_soon: option("notify_soon"), call_immediately: option("call_immediately"),
     },
+    scamPressure: noul("money_or_otp_pressure"),
   };
 }

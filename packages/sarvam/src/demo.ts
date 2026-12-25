@@ -1,14 +1,18 @@
 import { nextIntent } from "./demo-converse.ts";
-import { estimateFacts, estimateTriage } from "./demo-understanding.ts";
+import { estimateReplyRisk } from "./demo-reply-check.ts";
+import { readScam, withScam } from "./demo-scam.ts";
+import { chooseIntent, estimateFacts, estimateTriage } from "./demo-understanding.ts";
 import { SarvamCallError } from "./errors.ts";
 import { LANGUAGES, MAYURA_CODES, resolveVoice } from "./languages.ts";
 import { renderReply, replyToEnglish } from "./replies.ts";
 import { DEMO_MESSAGES } from "./messages.ts";
+import { openerLatin } from "./opener-latin.ts";
 import { DEMO_PRESCRIPTIONS } from "./samples.ts";
+import { scamLine, scamLineToEnglish } from "./scam-line.ts";
 import { type Facts, SCENARIOS, type ScenarioLine } from "./scenarios.ts";
 import {
-  type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type SarvamClient, type ScanInput,
-  type SpeakInput, type Telemetry, type Timed, type TranscribeInput, type TranslateInput, type Triage, type TriageInput,
+  type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type ReplyCheckInput, type SarvamClient, type ScanInput,
+  type SpeakInput, type Telemetry, type Timed, type TranscribeInput, type TranslateInput, TRANSLITERATE, type TransliterateInput, type Triage, type TriageInput,
 } from "./types.ts";
 
 const scripted = new Map<string, ScenarioLine>();
@@ -45,15 +49,19 @@ function scriptedEnglish(text: string): string | undefined {
   return english.get(text.replace(WEEKDAY.tamil[day]!, "{weekday}"))?.replace("{weekday}", WEEKDAY.english[day]!);
 }
 
+/** The write-up of a line about a scam must say so, not that nothing came up. */
+const scamFacts = (text: string, facts: Facts): Facts => (readScam(text) !== "now" ? facts
+  : { ...facts, highlight: true, summary: [facts.summary, "Someone may be pressing for money, an OTP or bank details. Please call."].filter(Boolean).join(" ") });
+
 /** Runs without a key and without any network calls. Every result is marked as simulated. */
 export class DemoSarvamClient implements SarvamClient {
   readonly mode = "demo" as const;
 
   constructor(private readonly now: () => Date = () => new Date()) {}
 
-  private result<T>(model: ModelId, product: string, endpoint: string, data: T): Promise<Timed<T>> {
+  private result<T>(model: ModelId, product: string, endpoint: string, data: T, purpose?: Telemetry["purpose"]): Promise<Timed<T>> {
     // Latency is 0 because no model ran. The UI shows "simulated" instead of a number.
-    const telemetry: Telemetry = { model, product, endpoint, latencyMs: 0, simulated: true, ok: true };
+    const telemetry: Telemetry = { model, product, endpoint, latencyMs: 0, simulated: true, ok: true, ...(purpose ? { purpose } : {}) };
     return Promise.resolve({ data, telemetry });
   }
 
@@ -71,14 +79,23 @@ export class DemoSarvamClient implements SarvamClient {
 
   converse(input: ConverseInput) {
     const last = input.turns.findLast((t) => t.role === "parent")?.text ?? "";
-    const reply = scripted.get(last)?.reply.text.replace("{weekday}", WEEKDAY.tamil[indiaWeekday(this.now())]!) ?? renderReply(input.language, nextIntent(input.turns, (i) => renderReply(input.language, i, input.names), input.context), input.names);
+    const reply = scripted.get(last)?.reply.text.replace("{weekday}", WEEKDAY.tamil[indiaWeekday(this.now())]!) ?? this.prepared(input, last);
     return this.result(MODELS.conversation, "Sarvam 105B Conversations", "/v2/chat/completions", reply);
+  }
+
+  private prepared(input: ConverseInput, last: string): string {
+    if (readScam(last) === "now" && chooseIntent(last, input.context) !== "urgent") return scamLine(input.language, input.names);
+    return renderReply(input.language, nextIntent(input.turns, (i) => renderReply(input.language, i, input.names), input.context), input.names);
+  }
+
+  checkReply(input: ReplyCheckInput) {
+    return this.result(MODELS.triage, "Sarvam Prism", "/v2/systemone", estimateReplyRisk(input), "reply_check");
   }
 
   triage({ state }: TriageInput) {
     const { importantDueNow, importantLater, other } = state.medicines;
     const medicines = [...[...importantDueNow, ...importantLater].map((m) => ({ ...m, critical: true })), ...other.map((m) => ({ ...m, critical: false }))];
-    const judge = (text: string) => scripted.get(text)?.triage ?? estimateTriage(text, { medicines, hour: state.now.hour });
+    const judge = (text: string) => scripted.get(text)?.triage ?? withScam(text, estimateTriage(text, { medicines, hour: state.now.hour }));
     let triage = judge(state.latestParentLine ?? "");
     if (state.latestParentLine === undefined) {
       // Post-call review: judge the whole conversation by its most urgent moment.
@@ -93,7 +110,7 @@ export class DemoSarvamClient implements SarvamClient {
 
   extract(input: ExtractInput) {
     const lines = input.turns.filter((t) => t.role === "parent").map((t) => ({
-      text: t.text, facts: (scripted.get(t.text)?.facts ?? estimateFacts(t.text, input.medicines, input.at.hour)) as Facts,
+      text: t.text, facts: (scripted.get(t.text)?.facts ?? scamFacts(t.text, estimateFacts(t.text, input.medicines, input.at.hour))) as Facts,
     }));
     const facts = lines.map((l) => l.facts);
     const moodScore = mean(facts.flatMap((f) => f.mood ?? []));
@@ -134,8 +151,12 @@ export class DemoSarvamClient implements SarvamClient {
   }
 
   translate(input: TranslateInput) {
-    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) : presetSpoken(input.text, input.target);
+    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) ?? scamLineToEnglish(input.text) : presetSpoken(input.text, input.target);
     const wide = !MAYURA_CODES.has(input.target);
     return this.result(wide ? MODELS.translateWide : MODELS.translate, wide ? "Sarvam Translate" : "Mayura", "/translate", { text, target: input.target });
+  }
+
+  transliterate(input: TransliterateInput) {
+    return this.result(TRANSLITERATE, "Sarvam Transliterate", "/transliterate", { text: openerLatin(input.text) });
   }
 }

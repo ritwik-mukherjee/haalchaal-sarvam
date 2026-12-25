@@ -3,11 +3,12 @@ import type { SarvamAI } from "sarvamai";
 import { describeFailure, SarvamCallError } from "./errors.ts";
 import { extractionJsonSchema, extractionMessages, parseExtraction } from "./extraction.ts";
 import { LANGUAGES, MAYURA_CODES, resolveVoice, type Speaker } from "./languages.ts";
-import { parseTriage, REVIEW_QUESTIONS, TURN_QUESTIONS } from "./prism.ts";
+import { hasIndianScript } from "./opener-latin.ts";
+import { parseReplyRisk, parseTriage, REPLY_QUESTIONS, REVIEW_QUESTIONS, TURN_QUESTIONS } from "./prism.ts";
 import { speakable } from "./speakable.ts";
 import {
-  type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type PrescriptionScan,
-  type SarvamClient, type ScanInput, type SpeakInput, type Speech, type Telemetry, type Timed, type TranscribeInput,
+  type CallExtraction, type ConverseInput, type ExtractInput, type ModelId, MODELS, type PrescriptionScan, type ReplyCheckInput, type ReplyRisk,
+  type SarvamClient, type ScanInput, type SpeakInput, type Speech, type Telemetry, type Timed, type TranscribeInput, TRANSLITERATE, type TransliterateInput, type Transliteration,
   type Transcription, type TranslateInput, type Translation, type Triage, type TriageInput,
 } from "./types.ts";
 import { parsePrescription, PRESCRIPTION_SCHEMA, VISION_INSTRUCTIONS } from "./vision.ts";
@@ -91,10 +92,10 @@ export class LiveSarvamClient implements SarvamClient {
     this.pollIntervalMs = options.pollIntervalMs ?? 1500;
   }
 
-  private async timed<T>(model: ModelId, product: string, endpoint: string, call: () => Promise<T>): Promise<Timed<T>> {
+  private async timed<T>(model: ModelId, product: string, endpoint: string, call: () => Promise<T>, purpose?: Telemetry["purpose"]): Promise<Timed<T>> {
     const started = performance.now();
     const telemetry = (ok: boolean, error?: string): Telemetry => ({
-      model, product, endpoint, simulated: false, ok, latencyMs: Math.round(performance.now() - started), ...(error ? { error } : {}),
+      model, product, endpoint, simulated: false, ok, latencyMs: Math.round(performance.now() - started), ...(purpose ? { purpose } : {}), ...(error ? { error } : {}),
     });
     try {
       const data = await call();
@@ -262,6 +263,18 @@ export class LiveSarvamClient implements SarvamClient {
     });
   }
 
+  checkReply(input: ReplyCheckInput): Promise<Timed<ReplyRisk>> {
+    return this.timed(MODELS.triage, "Sarvam Prism", "/v2/systemone", async () => {
+      // The parent is waiting for this reply, so there is one short try. The server decides what an absent answer means.
+      const response = await this.sdk.decisions.create({ model: MODELS.triage, state: { ...input }, questions: REPLY_QUESTIONS }, { timeoutInSeconds: 3, maxRetries: 0 });
+      try {
+        return parseReplyRisk(response.answers);
+      } catch (cause) {
+        throw new UnusableReply("Sarvam Prism returned an incomplete decision.", { cause });
+      }
+    }, "reply_check");
+  }
+
   scanPrescription(input: ScanInput): Promise<Timed<PrescriptionScan>> {
     return this.timed(MODELS.vision, "Sarvam Vision", "/doc-ai/v1/job/extract", async () => {
       const job = await this.sdk.docAi.extract({
@@ -300,6 +313,21 @@ export class LiveSarvamClient implements SarvamClient {
           mode: wide ? "formal" : "modern-colloquial",
         }, { timeoutInSeconds: chunk.length > 500 ? 20 : 8 }))); // a spoken line is short; a story may take longer
       return { text: parts.map((p) => p.translated_text.trim()).join(" "), target: input.target };
+    });
+  }
+
+  transliterate(input: TransliterateInput): Promise<Timed<Transliteration>> {
+    return this.timed(TRANSLITERATE, "Sarvam Transliterate", "/transliterate", async () => {
+      const parts = await Promise.all(chunkText(input.text, 1000).map((chunk) =>
+        this.sdk.text.transliterate({
+          input: chunk,
+          source_language_code: input.source as SarvamAI.TransliterateSourceLanguage,
+          target_language_code: "en-IN",
+          numerals_format: "international",
+        }, { timeoutInSeconds: 8 })));
+      const text = parts.map((p) => p.transliterated_text.trim()).join(" ");
+      // Text that came back in its own script would be no help to someone who cannot read it.
+      return { text: text && !hasIndianScript(text) ? text : null };
     });
   }
 }

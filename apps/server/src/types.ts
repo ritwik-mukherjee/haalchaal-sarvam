@@ -1,5 +1,5 @@
 import type {
-  CallExtraction, FoodTiming, LanguageId, PrescriptionScan, SarvamMode, Slot, Speech, StoryTheme, Telemetry, Triage,
+  CallExtraction, FoodTiming, LanguageId, PrescriptionScan, ReplyRisk, SarvamMode, Slot, Speech, StoryTheme, Telemetry, Triage,
 } from "@haalchaal/sarvam";
 
 export interface Contact { id: string; name: string; relation: string; phone: string }
@@ -25,7 +25,7 @@ export interface DoseItem {
 }
 export interface MealItem { meal: string; eaten: boolean; detail: string }
 
-export type AlertKind = "emergency" | "missed_medicine" | "low_mood" | "memory" | "check_in" | "unchecked";
+export type AlertKind = "emergency" | "missed_medicine" | "low_mood" | "memory" | "check_in" | "scam" | "unchecked";
 export type Severity = "critical" | "warning" | "info";
 export interface StoredAlert {
   id: string; parentId: string; callId: string; kind: AlertKind; severity: Severity; title: string; detail: string;
@@ -44,6 +44,20 @@ export interface CallRecord {
 }
 export interface Turn {
   id: number; role: "parent" | "agent"; text: string; english: string | null; triage: Triage | null; telemetry: Telemetry[]; createdAt: string;
+  /** On the companion's turns only. Null when nothing needed checking. */
+  replyCheck?: ReplyCheck | null;
+}
+/** Prism's check of a reply the conversation model wrote, made before it was spoken. Prepared lines are not checked. */
+export interface ReplyCheck {
+  /**
+   * "passed": Prism answered and found nothing. "replaced": the parent heard a prepared line instead.
+   * "unchecked": Prism did not answer, and the reply was spoken as written.
+   */
+  verdict: "passed" | "replaced" | "unchecked";
+  /** Plain sentences for the family. Empty when it passed. */
+  reasons: string[];
+  /** Null when Prism did not answer, which can also be why a reply was replaced. */
+  probabilities: ReplyRisk | null;
 }
 
 export interface Dashboard {
@@ -67,7 +81,9 @@ export interface Dashboard {
   messages: FamilyMessage[];
 }
 
-export interface TalkingPoint { topic: string; why: string; /** A question to ask, in the parent's language. */ opener: Bilingual | null }
+export interface TalkingPoint { topic: string; why: string; /** A question to ask, in the parent's language. */ opener: Opener | null }
+/** `latin` is the original in English letters, for a child who cannot read the script. Null when there is none. */
+export interface Opener extends Bilingual { latin?: string | null }
 export interface Ask { id: string; what: string; /** The person asked for, or "" */ who: string; quote: Bilingual; createdAt: string; doneAt: string | null }
 /** Real calls between the family and the parent. The number this app exists to raise. */
 export interface FamilyCalls {
@@ -125,6 +141,8 @@ export interface TurnResult {
   reply: Turn;
   audio: Speech | null;
   triage: Triage | null;
+  /** The same as `reply.replyCheck`. */
+  replyCheck: ReplyCheck | null;
   /** Alerts raised so far in this call. */
   alerts: StoredAlert[];
   telemetry: Telemetry[];
@@ -152,6 +170,6 @@ export interface AlertEvent { id: string; parentId: string; severity: Severity; 
 export interface Status {
   mode: SarvamMode;
   /** The probabilities at which an alert is raised, so the panel always draws the real line. */
-  thresholds: { emergency: number; missedMedicine: number };
+  thresholds: { emergency: number; missedMedicine: number; scam: number; replyBlocked: number };
   models: { id: string; product: string; role: string }[];
 }

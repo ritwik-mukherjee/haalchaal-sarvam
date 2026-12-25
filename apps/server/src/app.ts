@@ -64,6 +64,7 @@ const FIELD: Record<string, string> = {
 /** ["contacts", 0, "phone"] reads "Emergency contacts, row 1, Phone". */
 const fieldName = (path: PropertyKey[]) => path.map((part) => (typeof part === "number" ? `row ${part + 1}` : FIELD[String(part)] ?? String(part))).join(", ");
 const messageBody = z.object({ from: required(60), text: required(280) });
+const speechBody = z.object({ parentId: z.string(), text: required(300) });
 const familyCallBody = z.object({ who: required(60).optional() });
 const medicineBody = z.object({ ...medicineFields, aliases: aliases.default([]) });
 const medicinePatch = z.object({ ...medicineFields, aliases }).partial();
@@ -163,7 +164,7 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
 
   app.get("/status", (c) => c.json({
     mode: sarvam.mode,
-    thresholds: { emergency: THRESHOLDS.emergency, missedMedicine: THRESHOLDS.missedMedicine },
+    thresholds: { emergency: THRESHOLDS.emergency, missedMedicine: THRESHOLDS.missedMedicine, scam: THRESHOLDS.scam, replyBlocked: THRESHOLDS.replyBlocked },
     models: [
       { id: MODELS.speechToText, product: "Saaras v4", role: "Hears the parent" },
       { id: MODELS.triage, product: "Sarvam Prism", role: "Judges risk on every turn" },
@@ -301,6 +302,19 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     return c.body(audio.slice(from, to + 1), 206, { ...headers, "content-range": `bytes ${from}-${to}/${audio.length}` });
   });
   app.delete("/parents/:id/recordings", (c) => c.json({ deleted: repo.deleteRecordings(repo.parent(c.req.param("id")).id) }));
+
+  /** Says one of the parent's own talking points or family messages in their language, and nothing else: this is not a way to make the voice say anything. */
+  app.post("/speech", async (c) => {
+    const { parentId, text } = await body(c, speechBody);
+    const parent = repo.parent(parentId);
+    const allowed = [
+      ...repo.talkingPoints(parent.id).map((p) => p.opener?.original),
+      ...repo.messages(parent.id).flatMap((m) => [m.spoken, m.text]),
+    ];
+    if (!allowed.some((line) => line && oneLine(line.trim()) === text)) throw new HttpError(403, "Only a talking point or a family message can be read aloud here.");
+    const { data, telemetry } = await sarvam.speak({ text, language: parent.language, speaker: parent.voice });
+    return c.json({ audio: data, telemetry });
+  });
 
   // Alerts
 

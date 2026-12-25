@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { CallExtraction, PrescriptionScan, Slot, Telemetry, Triage } from "@haalchaal/sarvam";
+import { type CallExtraction, openerLatin, type PrescriptionScan, type Slot, type Telemetry, type Triage } from "@haalchaal/sarvam";
 import { type Db, transaction } from "./db.ts";
 import { HttpError } from "./http-error.ts";
 import { type AlertDraft, SEVERITY_ORDER } from "./policy.ts";
 import type { FamilyCallRow } from "./family.ts";
 import { dateRange, istDate } from "./time.ts";
-import type { Ask, CallRecord, Contact, DoseItem, FamilyMessage, LiveCall, MealItem, Medicine, Memory, Parent, StoredAlert, TalkingPoint, TrendDay, Turn } from "./types.ts";
+import type { Ask, CallRecord, Contact, DoseItem, FamilyMessage, LiveCall, MealItem, Medicine, Memory, Parent, ReplyCheck, StoredAlert, TalkingPoint, TrendDay, Turn } from "./types.ts";
 
 type Row = Record<string, any>;
 const parse = <T>(json: string | null): T | null => (json === null ? null : (JSON.parse(json) as T));
@@ -150,7 +150,9 @@ export class Repo {
     const points = this.all("SELECT talking_points FROM calls WHERE parent_id=? AND status='completed' ORDER BY date DESC, ended_at DESC, rowid DESC LIMIT ?", parentId, fromCalls)
       .flatMap((r) => JSON.parse(r.talking_points) as TalkingPoint[]);
     const topics = points.map((p) => p.topic.toLowerCase());
-    return points.filter((_, i) => topics.indexOf(topics[i]!) === i).slice(0, 3);
+    // The sample family's openers are stored without English letters. Theirs are written by hand.
+    return points.filter((_, i) => topics.indexOf(topics[i]!) === i).slice(0, 3)
+      .map((p) => (p.opener ? { ...p, opener: { ...p.opener, latin: p.opener.latin ?? openerLatin(p.opener.original) } } : p));
   }
   /** The newest call in progress, unless nothing has been said since `since`. */
   liveCall(parentId: string, since: string): LiveCall {
@@ -165,14 +167,15 @@ export class Repo {
     this.all(`SELECT c.id FROM calls c WHERE c.status='active' AND (?2 IS NULL OR c.parent_id=?2)
       AND coalesce((SELECT max(t.created_at) FROM turns t WHERE t.call_id=c.id), c.started_at) < ?1 ORDER BY c.rowid`, before, parentId).map((r) => r.id);
   addTurn(callId: string, t: Omit<Turn, "id">): Turn {
-    const { lastInsertRowid } = this.run("INSERT INTO turns (call_id,role,text,english,triage,telemetry,created_at) VALUES (?,?,?,?,?,?,?)",
-      callId, t.role, t.text, t.english, t.triage ? JSON.stringify(t.triage) : null, JSON.stringify(t.telemetry), t.createdAt);
+    const { lastInsertRowid } = this.run("INSERT INTO turns (call_id,role,text,english,triage,telemetry,reply_check,created_at) VALUES (?,?,?,?,?,?,?,?)",
+      callId, t.role, t.text, t.english, t.triage ? JSON.stringify(t.triage) : null, JSON.stringify(t.telemetry), t.replyCheck ? JSON.stringify(t.replyCheck) : null, t.createdAt);
     return { ...t, id: Number(lastInsertRowid) };
   }
   setTurnEnglish = (id: number, english: string | null) => void this.run("UPDATE turns SET english=? WHERE id=?", english, id);
   turns = (callId: string): Turn[] =>
     this.all("SELECT * FROM turns WHERE call_id=? ORDER BY id", callId).map((r) => ({
       id: r.id, role: r.role, text: r.text, english: r.english, triage: parse<Triage>(r.triage), telemetry: parse<Telemetry[]>(r.telemetry) ?? [], createdAt: r.created_at,
+      replyCheck: parse<ReplyCheck>(r.reply_check),
     }));
 
   // The parent's own voice
