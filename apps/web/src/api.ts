@@ -1,4 +1,5 @@
 import type {
+  Ask, FamilyCalls, FamilyMessage, LiveCall,
   CallEnd, CallRecord, CallStart, Dashboard, Medicine, Memory, Parent, PrescriptionResult, Status, StoredAlert, Trends, Turn, TurnResult,
 } from "@haalchaal/server/types";
 import type { LanguageId } from "@haalchaal/sarvam/languages";
@@ -58,6 +59,17 @@ export const api = {
   memorySpeech: (id: string) => request<{ audio: Speech; telemetry: Telemetry }>("POST", `/memories/${id}/speech`),
   translateMemory: (id: string, target: string) => request<{ text: string; telemetry: Telemetry | null }>("POST", `/memories/${id}/translate`, { target }),
   reset: () => request("POST", "/reset"),
+  live: (id: string) => request<LiveCall>("GET", `/parents/${id}/live`),
+  logFamilyCall: (id: string) => request<FamilyCalls>("POST", `/parents/${id}/family-calls`, {}),
+  undoFamilyCall: (id: string) => request<FamilyCalls>("DELETE", `/parents/${id}/family-calls`),
+  askDone: (id: string) => request<Ask>("POST", `/asks/${id}/done`),
+  reopenAlert: (id: string) => request<StoredAlert>("POST", `/alerts/${id}/reopen`),
+  sendMessage: (parentId: string, input: { from: string; text: string }) => request<FamilyMessage>("POST", `/parents/${parentId}/messages`, input),
+  removeMessage: (parentId: string, id: string) => request("DELETE", `/parents/${parentId}/messages/${id}`),
+  messagePresets: (parentId: string) => request<{ from: string; text: string; spoken: string }[]>("GET", `/parents/${parentId}/messages/presets`),
+  deleteRecordings: (parentId: string) => request<{ deleted: number }>("DELETE", `/parents/${parentId}/recordings`),
+  /** Speaks one of the parent's current openers or messages. */
+  speech: (parentId: string, text: string) => request<{ audio: Speech; telemetry: Telemetry }>("POST", "/speech", { parentId, text }),
 };
 
 export const queryClient = new QueryClient({
@@ -81,3 +93,5 @@ export const useScenarios = () => useQuery({ queryKey: ["scenarios"], queryFn: a
 export const useResolveAlert = () => useMutation({
   mutationFn: ({ id, resolution }: { id: string; resolution: "reviewed" | "called" }) => api.resolveAlert(id, resolution), onSuccess: refreshAll,
 });
+/** The call in progress, for a dashboard that is open while the parent talks. */
+export const useLive = (id: string) => useQuery({ queryKey: ["parent", id, "live"], queryFn: () => api.live(id), refetchInterval: 2_000 });

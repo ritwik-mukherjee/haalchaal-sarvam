@@ -18,10 +18,13 @@ import { Shell } from "./components/Shell.tsx";
 import { buttonClass, ErrorBoundary, PageTitle } from "./components/ui.tsx";
 import "./index.css";
 import { Call } from "./pages/Call.tsx";
+import { Doctor } from "./pages/Doctor.tsx";
 import { Medicines } from "./pages/Medicines.tsx";
 import { Memories } from "./pages/Memories.tsx";
+import { ParentPhone } from "./pages/ParentPhone.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Today } from "./pages/Today.tsx";
+import { Tour } from "./pages/Tour.tsx";
 
 // Recharts is large, so it loads only when Trends is opened.
 const loadTrends = () => import("./pages/Trends.tsx");
@@ -35,12 +38,16 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <ErrorBoundary>
           <Routes>
+            {/* What the parent holds, and the side-by-side tour. Neither has the dashboard around it. */}
+            <Route path="p/:parentId" element={<ParentPhone />} />
+            <Route path="tour" element={<Tour />} />
             <Route element={<Shell />}>
               <Route index element={<Today />} />
               <Route path="call" element={<Call />} />
               <Route path="medicines" element={<Medicines />} />
               <Route path="memories" element={<Memories />} />
               <Route path="trends" element={<Suspense fallback={<p role="status" className="py-16 text-soft">Loading</p>}><Trends /></Suspense>} />
+              <Route path="doctor" element={<Doctor />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<NotFound />} />
             </Route>
