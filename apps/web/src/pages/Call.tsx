@@ -3,7 +3,7 @@ import type { CallEnd, Parent, Status } from "@haalchaal/server/types";
 import { Mic, Pause, Phone, PhoneOff, Play, Send, Square } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { useScenarios, useStatus } from "../api.ts";
+import { useAlerts, useScenarios, useStatus } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
 import { PrismPanel } from "../components/PrismPanel.tsx";
 import { useParent } from "../components/Shell.tsx";
@@ -199,7 +199,10 @@ function CriticalAlert({ parent, title }: { parent: Parent; title: string }) {
 }
 
 function Result({ result, parent, onAgain }: { result: CallEnd; parent: Parent; onAgain: () => void }) {
-  const { call, memory, alerts } = result;
+  const { call, memory } = result;
+  // One "I called" can settle several alerts, so the saved copies are replaced by the server's as they change.
+  const current = useAlerts(parent.id).data;
+  const alerts = result.alerts.map((a) => current?.find((c) => c.id === a.id) ?? a);
   if (!call) {
     return <Card><h2 className="text-3xl">Nothing was saved</h2><p className="mt-2 text-soft">{parent.calledAs} didn't say anything on this call.</p><Button className="mt-5" onClick={onAgain}>Back to calls</Button></Card>;
   }

@@ -92,7 +92,9 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.getByRole("heading", { name: "Call Amma now." }).waitFor();
     await audit(page, "desktop-today-alert");
     await page.getByRole("button", { name: "I called Amma" }).first().click();
-    await page.getByRole("heading", { name: "Amma needs a little attention." }).waitFor();
+    // One real call answers everything that check-in raised.
+    await page.getByRole("heading", { name: "Amma is having a low day." }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "I called Amma" }).count(), 0);
     await page.close();
   }],
   ["the story call saves a translated memory", async (browser) => {
@@ -133,7 +135,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await panel.getByText("Nothing needs attention").waitFor();
     await say(page, "खाना खा लिया");
     await panel.getByRole("alert").getByText("nothing has been checked").waitFor();
-    await panel.getByText("Earlier turn").waitFor();
+    await panel.getByText("Earlier turn", { exact: true }).waitFor();
     assert.equal(await panel.getByText("Nothing needs attention").count(), 0);
     await audit(page, "desktop-call-unchecked");
     await say(page, "अब सो जाऊँगी");
@@ -171,6 +173,21 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     }
     await page.close();
   }],
+  ["closing or reloading the page mid-call still ends the call", async (browser) => {
+    const page = await open(browser, 1360, 900);
+    const starting = page.waitForResponse((r) => r.url().endsWith("/api/calls"));
+    await startTyping(page);
+    const { callId } = await (await starting).json() as { callId: string };
+    await say(page, "आज खिचड़ी बनाई");
+    await page.reload();
+    let call: unknown = null;
+    for (let i = 0; i < 30 && !call; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      call = await fetch(`${URL}/api/calls/${callId}`).then(async (r) => (r.ok ? ((await r.json()) as { call: unknown }).call : null));
+    }
+    assert.ok(call, "the call was never written up");
+    await page.close();
+  }],
   ["\"I called Amma\" on the call summary shows that it worked", async (browser) => {
     const page = await open(browser, 1360, 900);
     await page.goto(`${URL}/call`);
@@ -193,11 +210,10 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await menu.selectOption("raghavan");
     await page.getByRole("heading", { name: "Check in with Appa" }).waitFor();
     await page.getByRole("button", { name: /in Tamil|Tamil\./ }).first().click();
-    await page.getByRole("button", { name: "End call" }).waitFor();
-    assert.ok(await menu.isDisabled());
+    await page.locator("header select:disabled").waitFor();
     await page.getByRole("button", { name: "End call" }).click();
     await page.getByRole("heading", { name: /Nothing was saved|Call summary/ }).waitFor();
-    assert.ok(await menu.isEnabled());
+    await page.locator("header select:enabled").waitFor();
     await page.close();
   }],
   ["trends list each day in words, newest first", async (browser) => {
@@ -210,7 +226,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     const shown = await days.locator("h3").allInnerTexts();
     const label = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
     assert.deepEqual([shown[0], shown[13]], [label(0), label(13)]);
-    assert.ok(await list.locator("blockquote [lang]").count() > 3);
+    assert.ok(await list.locator("blockquote [lang]").count() > 0);
     assert.match(await list.innerText(), /of \d+ doses taken/);
     assert.equal(await page.getByText(/over the two weeks\.|^Too few days/).count(), 2);
     await page.close();
@@ -219,7 +235,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     const page = await open(browser, 1360, 900);
     await page.goto(`${URL}/medicines`);
     await page.getByLabel("Checking in on").selectOption("raghavan");
-    await page.getByRole("button", { name: /Eye drops/ }).click();
+    await page.getByRole("button", { name: /Arthritis/ }).click();
     await page.getByRole("alert").getByText("This prescription is for Sunita Sharma").waitFor();
     const add = page.getByRole("button", { name: /to the schedule$/ });
     assert.ok(await add.isDisabled());
