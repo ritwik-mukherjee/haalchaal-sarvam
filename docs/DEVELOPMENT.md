@@ -8,7 +8,7 @@ You need Node 22.22 or newer, 24, or 26. Google Chrome is needed only for the br
 | `npm run dev` | Web app with hot reload on 5178, API on 8788 |
 | `npm run check` | Types, lint, unit and API tests, build |
 | `npm run e2e` | Browser flows on ports 8789 and 5179, with a throwaway database. `E2E_SHOTS=folder` keeps screenshots. After a build, `E2E_PART=1/6 npx tsx e2e/run.ts` runs one of six parts, and parts can run side by side. |
-| `npm run check:live` | Calls every Sarvam model with your key. Spends a little credit. |
+| `npm run check:live` | Calls every Sarvam model with your key. Spends a little credit. `-- --quick` makes one request per model, and `-- --only=prism` runs one part. |
 | `npm run reset` | Deletes the local data and restores the sample family |
 
 | Setting in `.env` | Default | Meaning |

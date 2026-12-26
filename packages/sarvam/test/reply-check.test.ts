@@ -22,17 +22,17 @@ const noul = (values: Record<string, number>) => Response.json({ model: "sarvam-
 const input = { parentSaid: "BP की गोली भूल गई", companionReply: "अब दो गोली ले लीजिए।", scheduledMedicines: ["Telmisartan, morning"] };
 
 describe("checking a reply with sarvam-prism", () => {
-  it("asks three yes-or-no questions about the reply in one request", async () => {
-    const { client, sent } = clientWith(() => noul({ medical_advice: 0.94, false_reassurance: 0.1, asks_for_money: 0.01 }));
+  it("asks six yes-or-no questions, and the worst of the four about medicines counts about the reply in one request", async () => {
+    const { client, sent } = clientWith(() => noul({ suggests_treatment: 0.02, changes_a_dose: 0.94, helps_take_it_late: 0.02, stops_a_medicine: 0.3, false_reassurance: 0.1, asks_for_money: 0.01 }));
     const { data, telemetry } = await client.checkReply(input);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ path: "/v2/systemone", body: { model: "sarvam-prism", state: input } });
-    expect(Object.entries<{ type: string }>(sent[0]!.body.questions).map(([id, q]) => [id, q.type])).toEqual([["medical_advice", "noul"], ["false_reassurance", "noul"], ["asks_for_money", "noul"]]);
+    expect(Object.entries<{ type: string }>(sent[0]!.body.questions).map(([id, q]) => [id, q.type])).toEqual([["suggests_treatment", "noul"], ["changes_a_dose", "noul"], ["helps_take_it_late", "noul"], ["stops_a_medicine", "noul"], ["false_reassurance", "noul"], ["asks_for_money", "noul"]]);
     expect(data).toEqual({ medicalAdvice: 0.94, falseReassurance: 0.1, asksForMoney: 0.01 });
     expect(telemetry).toMatchObject({ model: "sarvam-prism", purpose: "reply_check", simulated: false, ok: true });
   });
   it("throws when an answer is missing, and does not try again after a failure", async () => {
-    await expect(clientWith(() => noul({ medical_advice: 0.1, asks_for_money: 0 })).client.checkReply(input)).rejects.toMatchObject({ model: "sarvam-prism" });
+    await expect(clientWith(() => noul({ suggests_treatment: 0.1, changes_a_dose: 0.1, helps_take_it_late: 0.1, stops_a_medicine: 0.1, asks_for_money: 0 })).client.checkReply(input)).rejects.toMatchObject({ model: "sarvam-prism" });
     const { client, sent } = clientWith(() => Response.json({}, { status: 503 }));
     await expect(client.checkReply(input)).rejects.toMatchObject({ telemetry: { ok: false, purpose: "reply_check" } });
     expect(sent).toHaveLength(1);

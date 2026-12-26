@@ -21,7 +21,7 @@ function world(sarvam: SarvamClient, at = NOW) {
   return { db, api, start, say };
 }
 
-type Answers = Partial<Record<"medical_advice" | "false_reassurance" | "asks_for_money" | "medical_emergency" | "missed_critical_medicine" | "money_or_otp_pressure", number>>;
+type Answers = Partial<Record<"changes_a_dose" | "false_reassurance" | "asks_for_money" | "medical_emergency" | "missed_critical_medicine" | "money_or_otp_pressure", number>>;
 /** The real SDK with a fake network. `check: "down"` fails only the check of the reply. */
 function live({ answers = {}, check = "up", chat = "ok", slowVoice }: { answers?: Answers; check?: "up" | "down"; chat?: "ok" | "down"; /** Holds back the voice of the model's own reply. */ slowVoice?: Promise<void> } = {}) {
   const spoken: string[] = [], checks: any[] = [];
@@ -38,7 +38,7 @@ function live({ answers = {}, check = "up", chat = "ok", slowVoice }: { answers?
       case "/translate": return Response.json({ translated_text: `EN ${body.input}`, source_language_code: "hi-IN" });
       case "/transliterate": return Response.json({ transliterated_text: "Amma, kaisi hain?", source_language_code: "hi-IN" });
       case "/v2/systemone": {
-        const reply = "medical_advice" in body.questions;
+        const reply = "changes_a_dose" in body.questions;
         if (reply) checks.push(body.state);
         if (reply && check === "down") return Response.json({}, { status: 503 });
         return Response.json({ model: "sarvam-prism", usage: {}, answers: Object.fromEntries(Object.entries<any>(body.questions).map(([id, q]) => [id,
@@ -74,7 +74,7 @@ describe("a reply is checked before it is spoken", () => {
   });
   it("dosing advice is never played: the prepared line is, without waiting for the discarded voice", async () => {
     let release = () => {};
-    const net = live({ answers: { medical_advice: 0.93, missed_critical_medicine: 0.9 }, slowVoice: new Promise<void>((done) => { release = done; }) });
+    const net = live({ answers: { changes_a_dose: 0.93, missed_critical_medicine: 0.9 }, slowVoice: new Promise<void>((done) => { release = done; }) });
     const w = world(net.sarvam);
     const turn = await w.say(await w.start(), "BP की गोली भूल गई"); // would hang here if the discarded voice were waited for
     release();

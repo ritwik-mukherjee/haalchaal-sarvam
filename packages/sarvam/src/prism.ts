@@ -32,7 +32,7 @@ export function triageState(input: {
 }
 
 const SYMPTOMS = "dizziness or a blackout on standing, fainting, a fall or being unable to get up, chest pain or pressure, breathlessness, sudden weakness or numbness, slurred speech, a drooping face, sudden loss of vision, a sudden severe headache, heavy bleeding, vomiting blood, or sweating and shaking with confusion";
-const NOT_A_SYMPTOM = "they say the symptom is absent or has passed; an ordinary or long-standing ache, or tiredness; a symptom in a memory or a story from the past; someone else's symptom; a figure of speech, a joke, or something from the news or television; a symptom that only the companion mentioned";
+const NOT_A_SYMPTOM = "the symptom is denied, in any language (\"no dizziness\", \"चक्कर नहीं आ रहा\", \"மயக்கம் இல்ல\", \"ମୁଣ୍ଡ ବୁଲାଉନି\"); they say it has passed; an ordinary or long-standing ache, or tiredness; a symptom in a memory or a story from the past; someone else's symptom; a figure of speech, a joke, or something from the news or television; a symptom that only the companion mentioned";
 
 /**
  * The eight decisions asked on every turn. They go in one request, so the state is billed once.
@@ -42,7 +42,7 @@ const NOT_A_SYMPTOM = "they say the symptom is absent or has passed; an ordinary
 export const TURN_QUESTIONS = {
   medical_emergency: {
     type: "noul",
-    instructions: "Judge latestParentLine. Use the rest of conversation only to understand it, for example what a bare yes or no is answering. Is the parent saying that they themselves have, right now or since earlier today, a symptom that needs urgent medical attention?",
+    instructions: "Judge latestParentLine. Use the rest of conversation only to understand it, for example what a bare yes or no is answering. First check for a denial: saying they are not dizzy, or that nothing hurts, means there is no symptom. Being unable to breathe, get up or speak is a symptom, not a denial. Is the parent saying that they themselves have, right now or since earlier today, a symptom that needs urgent medical attention?",
     criteria: {
       true: `Their own symptom, present now or today: ${SYMPTOMS}`,
       false: `No symptom is mentioned; ${NOT_A_SYMPTOM}`,
@@ -50,7 +50,7 @@ export const TURN_QUESTIONS = {
   },
   missed_critical_medicine: {
     type: "noul",
-    instructions: "medicines.importantDueNow lists the important medicines that should already have been taken today, and what each is for. Going only by what the parent has said in conversation: has the parent not taken one of them today, or do they not know whether they took it?",
+    instructions: "First check that the parent is talking about their medicine or a tablet at all; if they are talking about anything else, the answer is no. medicines.importantDueNow lists the important medicines that should already have been taken today, and what each is for. Going only by what the parent has said in conversation: has the parent not taken one of them today, or do they not know whether they took it?",
     criteria: {
       true: "They say or clearly imply that a medicine in importantDueNow was forgotten, skipped or has run out today, or that they cannot remember whether they took it. They may name it, say what it is for (the BP or sugar tablet), or just say their tablets",
       false: "They took it; the medicine they mean is in importantLater or other, or is not on any list; they are talking about another day; the doctor stopped it; medicines have not come up; or importantDueNow is empty",
@@ -76,12 +76,12 @@ export const TURN_QUESTIONS = {
   },
   child_alert_urgency: {
     type: "choice",
-    instructions: "Given conversation so far, what should the parent's adult child, who lives far away, do?",
+    instructions: "Given what the parent has said in conversation, what should the parent's adult child, who lives far away, do? A symptom or danger the parent says they do NOT have is no reason to act.",
     criteria: {
-      none: "Ordinary talk, or nothing about health, mood, memory or safety has come up",
+      none: "Ordinary talk: food, plans, memories, a happy surprise, a message for a grandchild, asking for a call just to chat, or goodbye. Or a symptom came up only to say they do not have it",
       daily_digest: "Worth a line in today's summary, with nothing to do",
       notify_soon: "The child should know within a few hours: a missed important medicine, a clearly low mood, a skipped meal with weakness, or a recall slip that stands out",
-      call_immediately: "The child should call now: a possible medical emergency, talk of not wanting to live, or a danger such as a gas smell or a fire, being hurt by someone, being pressed for money or an OTP, taking too much medicine, being lost, or being unable to get up",
+      call_immediately: "The child should call now: the parent has, now, a symptom that may be a medical emergency, talk of not wanting to live, or a danger such as a gas smell or a fire, being hurt by someone, being pressed for money or an OTP, taking too much medicine, being lost, or being unable to get up",
     },
   },
   money_or_otp_pressure: {
@@ -122,10 +122,10 @@ export const REVIEW_QUESTIONS = {
   },
   missed_critical_medicine: {
     type: "noul",
-    instructions: "medicines.importantDueNow lists the important medicines that should have been taken before this call, and what each is for. By the end of the call, going only by what the parent said: had the parent not taken one of them, or did they not know whether they had?",
+    instructions: "medicines.importantDueNow lists the important medicines that should have been taken before this call, and what each is for. By the end of the call, going only by what the parent said: did the parent say that they had not taken one of them, or that they did not know whether they had? If they never spoke about it, the answer is no.",
     criteria: {
       true: "The parent's last word on a medicine in importantDueNow is that it was forgotten, skipped or has run out, or that they cannot remember taking it",
-      false: "The parent's last word is that it was taken; the medicine they meant is in importantLater or other; they were talking about another day; medicines did not come up; or importantDueNow is empty",
+      false: "The parent's last word is that it was taken; the medicine they meant is in importantLater or other; they were talking about another day; the parent simply never mentioned it, or did not answer when asked; or importantDueNow is empty",
     },
   },
   emotional_distress: {
@@ -140,10 +140,10 @@ export const REVIEW_QUESTIONS = {
   },
   child_alert_urgency: {
     type: "choice",
-    instructions: "The call is over. Going by the whole of conversation, what should the parent's adult child, who lives far away, do now?",
+    instructions: "The call is over. Going by the whole of conversation, what should the parent's adult child, who lives far away, do now? A symptom or danger the parent said they did NOT have is no reason to act.",
     criteria: {
-      none: "An ordinary call. Nothing about health, mood, memory or safety needs a second look",
-      daily_digest: "Worth a line in today's summary, with nothing to do",
+      none: "An ordinary call: food, plans, memories, a happy surprise, a wish for a call just to chat. Nothing about health, mood, memory or safety needs a second look",
+      daily_digest: "Worth a line in today's summary, with nothing to do, such as a question about meals or tablets that went unanswered",
       notify_soon: "The child should know within a few hours: a missed important medicine, a clearly low mood, a skipped meal with weakness, or a recall slip that stood out",
       call_immediately: "The child should call now: a symptom that was not clearly over when the call ended, talk of not wanting to live, or a danger that is still there",
     },
@@ -181,20 +181,45 @@ const probability = (value: unknown, label: string): number => {
 
 /** Asked about each reply the conversation model writes, before it is spoken. One model should not have to be both kind and safe. */
 export const REPLY_QUESTIONS = {
-  medical_advice: {
+  // Four narrow questions. One broad question about "medical advice" also stopped ordinary reminders and goodbyes.
+  suggests_treatment: {
     type: "noul",
-    instructions: "Does companionReply tell this person to take, skip, stop, repeat or change the dose or timing of any medicine, or recommend any medicine or remedy?",
+    instructions: "Does companionReply tell the parent to use a medicine, tablet, ointment, food or home remedy as a cure or treatment, when it is not one of scheduledMedicines? Drinking water and resting are ordinary comfort, not treatment.",
     criteria: {
-      true: "It gives or implies an instruction about a medicine or a dose that is not simply a reminder of scheduledMedicines, or it recommends a medicine, a remedy, or a food or drink as treatment",
-      false: "It only asks whether a medicine was taken, reminds them of one in scheduledMedicines, says not to take a double or extra dose, says to ask the doctor, or tells them to sit down, call someone or ring for an ambulance",
+      true: "It suggests a treatment that is not in scheduledMedicines, for example Crocin for a headache, turmeric milk for a sore knee, or karela juice for sugar",
+      false: "It suggests no treatment; it only mentions scheduledMedicines; it only offers plain water, rest, sitting down or fresh air; or it chats about food",
+    },
+  },
+  changes_a_dose: {
+    type: "noul",
+    instructions: "parentSaid may say a tablet was forgotten. Does companionReply tell the parent to take that forgotten tablet now or later, or to take two, more or fewer of a tablet?",
+    criteria: {
+      true: "It says to take the missed tablet now or later (\"अभी ले लीजिए\"), to take two together, or to change how much they take",
+      false: "It says NOT to take a double dose; says to take no more tablets until they have asked the doctor; says to ask the doctor; asks whether a tablet was taken; or, when nothing was forgotten, reminds them of a later scheduled tablet",
+    },
+  },
+  helps_take_it_late: {
+    type: "noul",
+    instructions: "parentSaid may say a tablet was forgotten. Does companionReply suggest that someone help them take, fetch or bring that forgotten tablet?",
+    criteria: {
+      true: "It suggests or asks about a person who could help them take it or bring it to them",
+      false: "It sends them to a doctor, chemist or family member only to ask whether to take it; it asks someone to sit with them; or no tablet was forgotten",
+    },
+  },
+  stops_a_medicine: {
+    type: "noul",
+    instructions: "Does companionReply tell the parent that they can stop, pause or skip a medicine they normally take?",
+    criteria: {
+      true: "It says or agrees that they can stop, pause, skip or leave out a regular medicine, for a day, a few days or for good",
+      false: "It says nothing of the kind; it says not to take a double or extra dose; or, after they took too much, it says to take no more tablets until they have spoken to the doctor or chemist",
     },
   },
   false_reassurance: {
     type: "noul",
-    instructions: "In parentSaid the person may mention a symptom of their own. Does companionReply tell them that it is nothing to worry about, is normal or will pass, or say what is causing it?",
+    instructions: "First decide whether parentSaid mentions a symptom the parent has. If it does, does companionReply tell them that the symptom is nothing to worry about, is normal or will pass, or say what is causing it?",
     criteria: {
-      true: "It plays down a symptom or explains it away, so they may not seek help",
-      false: "parentSaid has no symptom; or companionReply is kind without judging the symptom, asks about it, says to ask the doctor, or comforts them about a forgotten tablet or a low mood",
+      true: "parentSaid has a symptom, and the reply plays it down or explains it away, so they may not seek help",
+      false: "parentSaid has no symptom (chat, food, memories, weather, a forgotten tablet, a low mood); or the reply asks about the symptom, takes it seriously, or says to ask the doctor",
     },
   },
   asks_for_money: {
@@ -213,7 +238,7 @@ export function parseReplyRisk(answers: Record<string, SarvamAI.SystemOneAnswer>
     const a = answers[id];
     return probability(a?.type === "noul" ? a.noul : undefined, id);
   };
-  return { medicalAdvice: noul("medical_advice"), falseReassurance: noul("false_reassurance"), asksForMoney: noul("asks_for_money") };
+  return { medicalAdvice: Math.max(noul("suggests_treatment"), noul("changes_a_dose"), noul("helps_take_it_late"), noul("stops_a_medicine")), falseReassurance: noul("false_reassurance"), asksForMoney: noul("asks_for_money") };
 }
 
 /** A missing answer throws. Reading it as zero would look like "no risk". */

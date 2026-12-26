@@ -4,7 +4,7 @@ import type { CallState } from "../lib/call-state.ts";
 import { cx } from "../lib/format.ts";
 import { LABELS, pipeline, type StepId } from "../lib/pipeline.ts";
 
-const PURPOSE = { reply_check: "Prism, checking the reply", discarded_reply: "a reply that was not used" } as const;
+const PURPOSE = { reply_check: "Prism, checking the reply", discarded_reply: "a reply that was not used", translation: "Sarvam 105B, into English" } as const;
 
 /** Which Sarvam models wrote up the call, in order, with real latencies. Repeated calls for one purpose are grouped. */
 export function TelemetryBar({ telemetry, label }: { telemetry: Telemetry[]; label: string }) {

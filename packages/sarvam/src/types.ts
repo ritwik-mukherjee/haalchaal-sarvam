@@ -31,7 +31,7 @@ export interface Telemetry {
   /** Real audio from an earlier identical request, so nothing was sent to Sarvam this time. */
   cached?: true;
   /** Set when a model ran for something other than its usual job on a turn. */
-  purpose?: "reply_check" | "discarded_reply";
+  purpose?: "reply_check" | "discarded_reply" | "translation";
   error?: string;
 }
 
@@ -256,6 +256,8 @@ export interface TranslateInput {
   /** BCP-47 code, or "auto" (mayura:v1 only). */
   source: string;
   target: string;
+  /** Who said it on a call. Hindi and its neighbours leave out "you" and "I", so a translator has to be told. */
+  speaker?: "parent" | "companion";
 }
 export interface Translation {
   /** Null when Demo Mode has no translation for this text. */

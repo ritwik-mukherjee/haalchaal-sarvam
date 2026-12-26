@@ -15,19 +15,19 @@ The server picks the client once, at start-up: Live when `SARVAM_API_KEY` is set
 
 `CallService.takeTurn` in [`calls.ts`](../apps/server/src/calls.ts).
 
-1. **Hear.** Saaras transcribes in `codemix` mode, with medicine names, brands and family names as key terms. Typed text is used as it is.
+1. **Hear.** Saaras transcribes in `codemix` mode, with the family's names as key terms. Typed text is used as it is.
 2. **Judge.** Prism gets the time, which important medicines are due, and the conversation. It answers eight typed questions in one request.
 3. **Save.** The line, Prism's answer and any alert are stored in one transaction. An open dashboard hears about the alert at once.
 4. **Reply.** Sarvam 105B Conversations gets a prompt rebuilt for this turn. Each care instruction is given once, then followed up, so it never repeats "please sit down" to someone who is sitting.
 5. **Check the reply, and speak it.** Prism checks the reply while Bulbul prepares the voice. A reply that fails is thrown away and a prepared line is spoken.
-6. **Translate.** Mayura puts both lines into English.
+6. **Translate.** Sarvam 105B Conversations puts both lines into English. If it does not answer, Mayura does.
 
 One request at a time is allowed per call. An "end" waits for the turn in progress.
 
 ## When a call ends
 
 1. Sarvam 105B writes up the call as JSON. It is read field by field: a bad value becomes "not known", and only a missing summary fails.
-2. Quotes, stories and requests are dropped unless the parent said them.
+2. Quotes, stories, requests and doses are dropped unless the parent said them. A tablet nobody spoke about stays "not known".
 3. Prism reviews the whole call, with questions worded for a finished call.
 4. In one transaction: doses, meals, alerts, the story, promises made to the parent, and any real family call they mentioned.
 
@@ -42,7 +42,7 @@ A call nobody ends is written up after 15 minutes.
 | 105B Conversations | A prepared line in the parent's language, chosen from Prism's decision. |
 | Prism, checking the reply | On an urgent turn the prepared line is used. Otherwise the reply is spoken and marked unchecked. |
 | Bulbul | The words stay on screen, and the browser's voice reads them if it can. |
-| Mayura | The line is shown without English. |
+| Translation | Mayura is tried next. If that fails too, the line is shown without English. |
 | 105B write-up | The first passing failure can be retried. After that the call is saved without a write-up. |
 
 ## From probabilities to alerts

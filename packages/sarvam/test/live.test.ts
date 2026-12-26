@@ -202,7 +202,7 @@ describe("sarvam-vision-v1", () => {
 describe("translation", () => {
   it("uses mayura:v1 for its languages and splits long text on sentence ends", async () => {
     const { client, sent } = clientWith((s) => [200, { request_id: "r", translated_text: `[${s.json.input.length}]`, source_language_code: "mr-IN" }]);
-    const { data } = await client.translate({ text: "वाक्य आहे। ".repeat(150), source: "mr-IN", target: "en-IN" });
+    const { data } = await client.translate({ text: "वाक्य आहे। ".repeat(150), source: "mr-IN", target: "hi-IN" });
     expect(sent.length).toBeGreaterThan(1);
     for (const s of sent) {
       expect(s.path).toBe("/translate");
@@ -212,6 +212,24 @@ describe("translation", () => {
     }
     expect(data.text!.split(" ")).toHaveLength(sent.length);
   });
+  const chat = (content: string) => ({ id: "c", object: "chat.completion", created: 1, model: "m", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }] });
+  it("puts a call into English with the conversation model, which keeps the meaning of short lines", async () => {
+    const { client, sent } = clientWith(() => [200, chat("I'm dizzy, Amma.")]);
+    const { data, telemetry } = await client.translate({ text: "चक्कर आ रहा है अम्मा", source: "hi-IN", target: "en-IN" });
+    expect(data.text).toBe("I'm dizzy, Amma.");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.json).toMatchObject({ model: "sarvam-105b-conversations", temperature: 0 });
+    expect(sent[0]!.json.messages.at(-1).content).toBe("<line>चक्कर आ रहा है अम्मा</line>");
+    expect(telemetry).toMatchObject({ model: "sarvam-105b-conversations", purpose: "translation", ok: true });
+  });
+  it.each([["is down", 503, {}], ["answers in another script", 200, chat("नमस्ते")], ["answers instead of translating", 200, chat("Please sit down. ".repeat(20))]])(
+    "falls back to Mayura when that model %s", async (_, status, body) => {
+      const { client, sent } = clientWith((s) => (s.path === "/translate" ? [200, { request_id: "r", translated_text: "Hello", source_language_code: "hi-IN" }] : [status, body]));
+      const { data, telemetry } = await client.translate({ text: "नमस्ते", source: "hi-IN", target: "en-IN" });
+      expect(data.text).toBe("Hello");
+      expect(telemetry.model).toBe("mayura:v1");
+      expect(sent).toHaveLength(2);
+    });
   it("uses sarvam-translate:v1 in formal mode for the other scheduled languages", async () => {
     const { client, sent } = clientWith(() => [200, { request_id: "r", translated_text: "x", source_language_code: "mr-IN" }]);
     const { telemetry } = await client.translate({ text: "नमस्कार", source: "mr-IN", target: "ur-IN" });

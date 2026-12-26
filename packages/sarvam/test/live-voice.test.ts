@@ -180,7 +180,7 @@ describe("while the parent is waiting", () => {
   const steps: [string, number, (c: LiveSarvamClient) => Promise<unknown>][] = [
     ["converse", 12, (c) => c.converse(chat)],
     ["transcribe", 20, (c) => c.transcribe({ audio: new Uint8Array([1]), mimeType: "audio/webm", language: "hindi" })],
-    ["translate", 8, (c) => c.translate({ text: "नमस्ते", source: "hi-IN", target: "en-IN" })],
+    ["translate", 8, (c) => c.translate({ text: "नमस्ते", source: "hi-IN", target: "mr-IN" })],
     ["speak", 11, (c) => c.speak({ text: "नमस्ते", language: "hindi" })],
   ];
   it.each(steps)("%s gives up after %i seconds, without a second try", async (_, limit, step) => {

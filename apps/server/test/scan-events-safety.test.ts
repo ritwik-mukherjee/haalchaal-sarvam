@@ -188,10 +188,12 @@ describe("what the models are told", () => {
     expect(seen.system.split("<family_notes>")[1]).not.toMatch(/Telma 40|\d mg/);
     expect(seen.aliases[0]).toEqual(["Telma 40", "BP की गोली"]);
   });
-  it("Saaras is given the family's names as well as the medicines'", () => {
+  it("Saaras is given the family's names and never the medicines'", () => {
     const repo = new Repo(world().db);
-    const terms = keyterms(repo.parent("sunita"), repo.medicines("sunita", "2026-12-26"));
-    expect(terms).toEqual(expect.arrayContaining(["Amma", "Rohan", "Telmisartan", "Telma 40", "Kulkarni Kaku"]));
+    const terms = keyterms(repo.parent("sunita"));
+    expect(terms).toEqual(expect.arrayContaining(["Amma", "Rohan", "Kulkarni Kaku"]));
+    // Given medicine names, real Saaras heard "calcium" as "Glycomet" and raised a false overdose alert.
+    expect(terms.filter((t) => /telma|glycomet|metformin|shelcal|calcium|गोली/i.test(t))).toEqual([]);
     expect(new Set(terms).size).toBe(terms.length);
     expect(terms.length).toBeLessThanOrEqual(50);
   });

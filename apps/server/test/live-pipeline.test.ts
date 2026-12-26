@@ -22,7 +22,7 @@ it("runs a live scenario through every model, in the right order", async () => {
         case "/speech-to-text": return { request_id: "r", transcript: line.parent.text, language_code: "hi-IN" };
         case "/text-to-speech": return { request_id: "r", audios: ["UklGRg=="] };
         case "/translate": return { request_id: "r", translated_text: "English text", source_language_code: "hi-IN" };
-        case "/v2/systemone": if (body.questions.medical_advice) return { model: "sarvam-prism", usage: {}, answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { type: "noul", noul: 0.02 }])) };
+        case "/v2/systemone": if (body.questions.changes_a_dose) return { model: "sarvam-prism", usage: {}, answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { type: "noul", noul: 0.02 }])) };
           return { model: "sarvam-prism", usage: { input_tokens: 1, output_tokens: 0 }, answers: {
           medical_emergency: { type: "noul", noul: 0.88 }, missed_critical_medicine: { type: "noul", noul: 0.1 }, money_or_otp_pressure: { type: "noul", noul: 0.02 }, extra_dose: { type: "noul", noul: 0.02 }, mistreatment: { type: "noul", noul: 0.02 },
           emotional_distress: { type: "score", score: 0, confidence: 1, legend: {}, probabilities: { "0": 0.9, "1": 0.08, "2": 0.02 } },
@@ -30,6 +30,7 @@ it("runs a live scenario through every model, in the right order", async () => {
           child_alert_urgency: { type: "choice", choice: "call_immediately", confidence: 1, probabilities: { none: 0.01, daily_digest: 0.04, notify_soon: 0.05, call_immediately: 0.9 } },
         } };
         default:
+          if (body.messages[0].content.startsWith("You translate")) return chat("English text");
           if (body.model === "sarvam-105b-conversations") { systemPrompt = body.messages[0].content; return chat("अम्मा, बैठ जाइए।"); }
           return chat(JSON.stringify({ medicines: [], meals: [], moodScore: 2, moodLabel: "Unwell", memoryScore: null, memoryCues: [], summary: "She felt dizzy.", highlights: [line.parent.text], story: null }));
       }
@@ -52,7 +53,7 @@ it("runs a live scenario through every model, in the right order", async () => {
   log.length = 0;
   const turn = await post<TurnResult>(`/calls/${callId}/turns`, { scenarioLine: 2 });
   // Prism is still the first request after hearing. The parent's line is translated alongside it; the reply is checked, spoken and translated together.
-  expect(log).toEqual(["bulbul:v4-flash", "saaras:v4", "sarvam-prism", "mayura:v1", "sarvam-105b-conversations", "sarvam-prism", "bulbul:v4-flash", "mayura:v1"]);
+  expect(log).toEqual(["bulbul:v4-flash", "saaras:v4", "sarvam-prism", "sarvam-105b-conversations", "sarvam-105b-conversations", "sarvam-prism", "bulbul:v4-flash", "sarvam-105b-conversations"]);
   expect(turn.parentAudio!.audioBase64).toBeTruthy();
   expect(turn.alerts[0]).toMatchObject({ kind: "emergency", severity: "critical", probability: 0.9, excerptEnglish: "English text" });
   expect(turn.telemetry.every((t) => t.ok && !t.simulated)).toBe(true);

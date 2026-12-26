@@ -110,9 +110,12 @@ const DINNER_FROM = 17;
 /** For Prism, whose state has a purpose but no list of other names. */
 const withAliases = (medicines: Medicine[]) =>
   medicines.map((m) => (m.aliases.length ? { ...m, purpose: `${m.purpose || "not stated"}; also called ${m.aliases.join(", ")}` } : m));
-/** Words Saaras should expect: the people and medicines of this family, by every name they go by. */
-export const keyterms = (parent: Parent, medicines: Medicine[]): string[] =>
-  [...new Set([parent.calledAs, parent.childName, ...medicines.flatMap((m) => [m.name, ...m.aliases]), ...parent.contacts.map((c) => c.name)])];
+/**
+ * Words Saaras should expect: the people of this family. Never their medicines. A hint pulls hard, and a wrong tablet is worse
+ * than an unclear one: with medicine names as hints, real Saaras heard "calcium" as "Glycomet" (a false overdose alert),
+ * मेथी (fenugreek) as "Metformin", and "Telma" as "Telma 40". Without them it heard all of these correctly.
+ */
+export const keyterms = (parent: Parent): string[] => [...new Set([parent.calledAs, parent.childName, ...parent.contacts.map((c) => c.name)])];
 const inIndia = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...options });
 const indiaHour = (at: Date) => Number(at.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit" }).slice(0, 2));
 
@@ -126,8 +129,8 @@ export class CallService {
   private announce(alerts: (StoredAlert | null)[]) {
     for (const alert of alerts) if (alert) this.onAlert({ id: alert.id, parentId: alert.parentId, severity: alert.severity, title: alert.title });
   }
-  private translate(run: Run, text: string, language: LanguageId) {
-    return run.attempt(this.sarvam.translate({ text, source: LANGUAGES[language].code, target: ENGLISH })).then((t) => t?.text ?? null);
+  private translate(run: Run, text: string, language: LanguageId, speaker: "parent" | "companion" = "parent") {
+    return run.attempt(this.sarvam.translate({ text, source: LANGUAGES[language].code, target: ENGLISH, speaker })).then((t) => t?.text ?? null);
   }
   private voiceFor = (parent: Parent, language: LanguageId) => (language === parent.language ? parent.voice : LANGUAGES[language].voices[0].id);
 
@@ -188,7 +191,7 @@ export class CallService {
     const text = said?.text ?? plain.text;
     const [audio, english] = await Promise.all([
       run.attempt(this.sarvam.speak({ text, language, speaker: this.voiceFor(parent, language) })),
-      said?.english ?? this.translate(run, text, language),
+      said?.english ?? this.translate(run, text, language, "companion"),
     ]);
     const opening = this.repo.addTurn(callId, { role: "agent", text, english, triage: null, telemetry: run.telemetry, createdAt: this.now().toISOString() });
     return { callId, opening, audio, message, telemetry: run.telemetry, warnings: run.warnings };
@@ -286,7 +289,7 @@ export class CallService {
       const voice = new Run(this.log), words = new Run(this.log);
       const done = Promise.all([
         voice.attempt(this.sarvam.speak({ text, language: call.language, speaker: this.voiceFor(parent, call.language) })),
-        this.translate(words, text, call.language),
+        this.translate(words, text, call.language, "companion"),
       ]);
       done.catch(() => {}); // awaited below, unless the reply is discarded
       return { text, voice, words, done };
@@ -331,7 +334,7 @@ export class CallService {
 
   private async hear(call: CallRow, parent: Parent, input: TurnInput, run: Run): Promise<{ text: string; parentAudio: Speech | null; recording: { audio: Uint8Array; mimeType: string } | null }> {
     if (input.kind === "text") return { text: input.text.trim(), parentAudio: null, recording: null };
-    const terms = keyterms(parent, this.repo.medicines(parent.id, istDate(this.now())));
+    const terms = keyterms(parent);
     if (input.kind === "audio") {
       const heard = await run.need(this.sarvam.transcribe({ audio: input.audio, mimeType: input.mimeType, language: call.language, keyterms: terms, ...(input.hint ? { hint: input.hint } : {}) }));
       return { text: heard.transcript, parentAudio: null, recording: { audio: input.audio, mimeType: input.mimeType } };
@@ -557,5 +560,11 @@ function signal(t: Triage, kind: string): number {
 /** The parent line that best explains an alert of this kind, so an end-of-call alert never quotes the goodbye. */
 function worstTurn<T extends { triage: Triage | null }>(said: T[], kind: string): T {
   const strength = (turn: T) => (turn.triage ? signal(turn.triage, kind) : 0);
+  // "Yes, I'm sitting down" can score as high as the dizziness before it. The family needs the line that
+  // named the symptom, or the tablet, so the first strong line wins.
+  if (kind === "emergency" || kind === "missed_medicine") {
+    const most = Math.max(...said.map(strength));
+    return said.find((turn) => strength(turn) >= Math.max(0.3, most - 0.2)) ?? said.at(-1)!;
+  }
   return said.reduce((best, turn) => (strength(turn) >= strength(best) ? turn : best));
 }

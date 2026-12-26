@@ -85,7 +85,8 @@ export function alertsFor(t: Triage, calledAs: string, ctx: AlertContext = {}): 
 
   if (!crisis) {
     if (high >= THRESHOLDS.highDistress) add("low_mood", "warning", high, `${calledAs} is very upset`, "This sounded like more than an ordinary low day.");
-    else if (medium + high >= THRESHOLDS.anyDistress) add("low_mood", "info", medium + high, `${calledAs} sounded low`, "Hearing your voice today would help.");
+    // Being shaken by a symptom is not a low day, and it would only distract from the alert above.
+    else if (medium + high >= THRESHOLDS.anyDistress && !isMedical(t)) add("low_mood", "info", medium + high, `${calledAs} sounded low`, "Hearing your voice today would help.");
   }
 
   const { mild, significant } = t.memoryConfusion;
@@ -194,7 +195,7 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
   }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) {
     if (had("missed_medicine")) return null; // said once; the standing rules still forbid dosing advice
-    return `CARE. An important medicine${which} seems to have been missed, or they are not sure about it. In up to three short sentences: say kindly that it happens; tell them not to take an extra or double dose to make up for the missed one, and to ask the doctor whether to take it late; then ask how they feel right now. Do not bring it up again on this call unless they do.`;
+    return `CARE. An important medicine${which} seems to have been missed, or they are not sure about it. In up to three short sentences: say kindly that it happens; tell them not to take an extra or double dose to make up for the missed one, and to ask the doctor whether to take it late; then ask how they feel right now. Never say that they told you otherwise before, and never ask whether they remember. Do not bring it up again on this call unless they do.`;
   }
   if (dueMedicine && t.missedCriticalMedicine >= THRESHOLDS.missedUncertain && !had("missed_medicine")) {
     return `CHECK. It is not clear whether they have taken their important medicine${which} today. Ask once, plainly and kindly, whether they have had it. If they are not sure, say that is all right and do not press.`;

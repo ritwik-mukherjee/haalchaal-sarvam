@@ -43,7 +43,7 @@ export function pipeline({ telemetry, fresh, replyCheck, checked }: {
       id: "alert", label: worst ? "Alert saved" : "No alert needed", model: "before any reply", note: worst ? "on the dashboard" : checked ? "nothing over a line" : "not checked",
       look: worst?.severity === "critical" ? "alarm" : worst ? "done" : checked ? "skipped" : "failed",
     },
-    step("answers", (t) => t.model === "sarvam-105b-conversations", "prepared line"),
+    step("answers", (t) => t.model === "sarvam-105b-conversations" && t.purpose !== "translation", "prepared line"),
     { ...step("checks", (t) => t.model === "sarvam-prism" && t.purpose === "reply_check", "prepared line"), ...(replyCheck?.verdict === "replaced" ? { look: "alarm" as const, note: "reply replaced" } : {}) },
     step("speaks", (t) => t.model === "bulbul:v4-flash" && !t.purpose, "text only"),
   ];

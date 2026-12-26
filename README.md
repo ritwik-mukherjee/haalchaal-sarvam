@@ -49,9 +49,9 @@ npm start
 | Safety decisions | Simulated numbers, labelled as such | `sarvam-prism` |
 | Call write-up | Built from the scripted lines | `sarvam-105b` |
 | Prescriptions | The three bundled samples only | `sarvam-vision-v1` |
-| Translation | The bundled lines only | `mayura:v1`, `sarvam-translate:v1` |
+| Translation | The bundled lines only | `sarvam-105b-conversations` into English, `mayura:v1`, `sarvam-translate:v1` |
 
-**Status on 25 December 2026.** Live Mode is complete and tested through the real `sarvamai` SDK with only the network replaced. It has not yet completed a call against Sarvam's servers, because no key was available during the build.
+**Status on 26 December 2026.** Live Mode runs against Sarvam's servers. All five ready-made calls complete from the first word to the write-up, with Bulbul speaking the parent's lines and Saaras hearing them. Every model and all 30 voices answer. What the real models changed, and what they still get wrong, is in [docs/LIVE_RESULTS.md](docs/LIVE_RESULTS.md). No older person has used it yet.
 
 **Languages.** The prepared lines were drafted and cross-checked by AI. They have not been read by native speakers yet. [The review sheet](docs/LANGUAGE_REVIEW.md) is ready for them.
 
