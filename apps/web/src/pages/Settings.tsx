@@ -1,10 +1,12 @@
 import { type LanguageId, LANGUAGES } from "@haalchaal/sarvam/languages";
+import { parentUi } from "@haalchaal/sarvam/parent-ui";
 import type { Parent } from "@haalchaal/server/types";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type ParentInput, refreshAll, useStatus } from "../api.ts";
+import { ParentWindow } from "../components/HomeWindow.tsx";
 import { useParent } from "../components/Shell.tsx";
 import { chime, unlockAudio } from "../lib/audio.ts";
 import { Button, buttonClass, Card, Label, Native, Notice, PageTitle } from "../components/ui.tsx";
@@ -130,6 +132,7 @@ function ProfileForm({ parent }: { parent: Parent }) {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <Greeting form={form} />
       <Card>
         <h2 className="text-2xl">Voice and language</h2>
         <LanguagePicker value={form.language} onChange={(language) => change({ language, voice: LANGUAGES[language].voices[0].id })} />
@@ -204,6 +207,22 @@ function ProfileForm({ parent }: { parent: Parent }) {
         </div>
       )}
     </form>
+  );
+}
+
+/** What the parent's own screen says first, in the language chosen below. It changes as the form does. */
+function Greeting({ form }: { form: ParentInput }) {
+  const { code, label } = LANGUAGES[form.language];
+  const says = parentUi(form.language, { address: form.calledAs || form.name, child: form.childName });
+  return (
+    <section aria-label={`The first thing on ${form.calledAs}'s screen`} className="on-dark dusk relative mb-5 overflow-hidden rounded-3xl px-6 py-8 text-white md:min-h-88 sm:px-10 sm:py-10">
+      <ParentWindow parent={form} className="pointer-events-none absolute right-6 bottom-0 h-[94%] w-auto max-md:hidden" />
+      <div className="relative md:max-w-[calc(100%-17rem)]">
+        <p className="text-white/85">{form.calledAs}'s screen says this first, in {label}</p>
+        <p className="mt-3"><Native lang={code} className="block font-display text-4xl !leading-snug text-saffron sm:text-6xl">{says.greet}</Native></p>
+        <p className="mt-2"><Native lang={code} className="block text-xl sm:text-2xl">{says.from}</Native></p>
+      </div>
+    </section>
   );
 }
 

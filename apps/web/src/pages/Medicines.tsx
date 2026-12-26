@@ -1,10 +1,11 @@
 import type { FoodTiming, Slot, Telemetry } from "@haalchaal/sarvam/types";
 import type { Medicine, Parent } from "@haalchaal/server/types";
 import { useMutation } from "@tanstack/react-query";
-import { Camera, FileUp, LoaderCircle, Moon, Pencil, Plus, Sun, Sunrise, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { Camera, FileUp, LoaderCircle, Pencil, Plus, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type MedicineInput, refreshAll, useMedicines, useStatus } from "../api.ts";
+import { SKIES } from "../components/HomeWindow.tsx";
 import { useParent } from "../components/Shell.tsx";
 import { TelemetryBar } from "../components/TelemetryBar.tsx";
 import { Button, buttonClass, Card, Label, Loaded, Native, Notice, PageTitle } from "../components/ui.tsx";
@@ -19,7 +20,7 @@ const SAMPLES = [
   { id: "arthritis", title: "Arthritis care" },
 ];
 const SLOTS: Slot[] = ["morning", "afternoon", "night"];
-const SLOT_ICON = { morning: Sunrise, afternoon: Sun, night: Moon } as const;
+const SLOT_SKY = { morning: { sky: SKIES.dawn, x: 70, y: 66 }, afternoon: { sky: SKIES.day, x: 150, y: 34 }, night: { sky: SKIES.night, x: 226, y: 38 } } as const;
 
 export function Medicines() {
   const { parent } = useParent();
@@ -29,7 +30,10 @@ export function Medicines() {
       <PillBox parentId={parent.id} />
       <Scanner parent={parent} />
       <Schedule parent={parent} />
-      <p className="mt-10 border-t border-line pt-5"><Link to="/doctor" className={buttonClass("quiet")}>Take this to the doctor</Link><span className="block text-soft">Two weeks of doses and concerns on one printed page.</span></p>
+      <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-3xl bg-saffron-wash p-6 sm:px-8">
+        <div><h2 className="text-2xl">Seeing the doctor?</h2><p className="text-soft">Two weeks of doses and concerns on one printed page.</p></div>
+        <Link to="/doctor" className={buttonClass()}>Take this to the doctor</Link>
+      </section>
     </>
   );
 }
@@ -95,7 +99,7 @@ function Scanner({ parent }: { parent: Parent }) {
               {SAMPLES.map((s) => (
                 <li key={s.id}>
                   <button type="button" onClick={() => begin({ sampleId: s.id }, { url: `/api/samples/prescriptions/${s.id}`, name: s.title, plain: false })} className="group flex w-full items-center gap-3 text-left sm:block">
-                    <span className="block h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-line sm:h-44 sm:w-full"><img src={`/api/samples/prescriptions/${s.id}`} alt="" className="w-full origin-top transition-transform group-hover:scale-105" /></span>
+                    <span className="block h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-line bg-white sm:h-44 sm:w-full"><img src={`/api/samples/prescriptions/${s.id}`} alt="" className="w-full origin-top transition-transform group-hover:scale-105" /></span>
                     <span className="font-semibold group-hover:text-terracotta sm:mt-2 sm:block">{s.title}</span>
                   </button>
                 </li>
@@ -237,26 +241,45 @@ function PillBox({ parentId }: { parentId: string }) {
   const list = useMedicines(parentId).data;
   if (!list?.length) return null;
   return (
-    <section aria-label="The day's doses" className="mb-10 grid overflow-hidden rounded-3xl border border-line bg-paper sm:grid-cols-3 sm:divide-x sm:divide-line max-sm:divide-y max-sm:divide-line">
+    <section aria-label="The day's doses" className="mb-12 grid gap-3 rounded-[2rem] bg-terracotta-dark p-3 shadow-[0_22px_40px_-28px_rgb(31_47_41/0.7)] sm:grid-cols-3">
       {SLOTS.map((slot) => {
-        const Icon = SLOT_ICON[slot], doses = list.filter((m) => m.slots.includes(slot));
+        const doses = list.filter((m) => m.slots.includes(slot));
         return (
-          <div key={slot} className="p-5">
-            <h2 className="flex items-center gap-2 text-2xl"><Icon className="size-6 text-terracotta" aria-hidden />{SLOT_LABEL[slot]}</h2>
-            {doses.length ? (
-              <ul className="mt-2 space-y-2">
-                {doses.map((m) => (
-                  <li key={m.id}><strong className="font-semibold">{m.name}</strong> <span className="text-soft">{m.dosage}</span>{m.critical && <Important />}{FOOD_LABEL[m.food] && <span className="block text-sm text-soft">{FOOD_LABEL[m.food]}</span>}</li>
-                ))}
-              </ul>
-            ) : <p className="mt-2 text-soft">Nothing to take</p>}
+          <div key={slot} className="overflow-hidden rounded-[1.4rem] bg-paper">
+            <SlotSky slot={slot} />
+            <div className="px-5 pt-3 pb-5">
+              <h2 className="text-3xl">{SLOT_LABEL[slot]}</h2>
+              {doses.length ? (
+                <ul className="mt-3 space-y-3">
+                  {doses.map((m) => (
+                    <li key={m.id} className="flex gap-3"><Pill /><span className="min-w-0"><strong className="font-semibold">{m.name}</strong> <span className="inline-block text-soft">{m.dosage}</span>{FOOD_LABEL[m.food] && <span className="block text-sm text-soft">{FOOD_LABEL[m.food]}</span>}{m.critical && <span className="block">{IMPORTANT}</span>}</span></li>
+                  ))}
+                </ul>
+              ) : <p className="mt-2 text-soft">Nothing to take</p>}
+            </div>
           </div>
         );
       })}
     </section>
   );
 }
-const Important = () => <span className="ml-2 inline-block rounded-full bg-critical-wash px-2 text-sm font-semibold text-critical">Important</span>;
+/** The lid of one compartment: the sky at that time of day. */
+function SlotSky({ slot }: { slot: Slot }) {
+  const { sky, x, y } = SLOT_SKY[slot];
+  return (
+    <svg viewBox="0 0 300 100" preserveAspectRatio="xMidYMax slice" className="block h-24 w-full" aria-hidden="true">
+      <defs><linearGradient id={`sky-${slot}`} x1="0" x2="0" y1="0" y2="1"><stop stopColor={sky.top} /><stop offset="1" stopColor={sky.low} /></linearGradient></defs>
+      <rect width={300} height={100} fill={`url(#sky-${slot})`} />
+      {slot === "night" && [[40, 24], [84, 50], [122, 18], [168, 42], [270, 20], [192, 16]].map(([cx, cy]) => <circle key={cx} cx={cx} cy={cy} r={1.6} fill="#fffaf0" />)}
+      <circle cx={x} cy={y} r={slot === "night" ? 14 : 19} fill={slot === "night" ? "#f5ecd6" : "#ffd98a"} />
+      <path d="M0 78Q60 44 128 70T300 58V100H0Z" fill={sky.far} /><path d="M0 100V88H40V76H76V88H104Q118 66 132 88H176V80H220V90H300V100Z" fill={sky.land} />
+    </svg>
+  );
+}
+/** Every medicine gets the same mark, so nobody takes it for what the real tablet looks like. */
+const Pill = () => <svg viewBox="0 0 34 18" className="mt-1 h-4.5 w-8.5 shrink-0" aria-hidden="true"><rect x={1} y={1} width={32} height={16} rx={8} fill="#fffaf0" stroke="#877657" strokeWidth={1.5} /><path d="M17 1H9A8 8 0 0 0 9 17H17Z" fill="#e3a13a" stroke="#877657" strokeWidth={1.5} /></svg>;
+const IMPORTANT = <span className="inline-block rounded-full bg-critical-wash px-2 text-sm font-semibold text-critical">Important</span>;
+const Important = () => <span className="ml-2">{IMPORTANT}</span>;
 
 function Schedule({ parent }: { parent: Parent }) {
   const query = useMedicines(parent.id);
@@ -278,7 +301,7 @@ function Schedule({ parent }: { parent: Parent }) {
       )}
       <Loaded query={query}>
         {(list) => (list.length
-          ? <ul className="divide-y divide-line border-y border-line">{list.map((m) => (
+          ? <ul className="divide-y divide-line rounded-3xl border border-line bg-paper px-5 sm:px-7">{list.map((m) => (
             <ScheduleRow key={m.id} m={m} parent={parent} editing={open === m.id} onEdit={(on) => setOpen(on ? m.id : null)} onDone={finish} />
           ))}</ul>
           : <p className="text-soft">No medicines yet. Scan a prescription or add one by hand.</p>)}
@@ -304,7 +327,7 @@ function ScheduleRow({ m, parent, editing, onEdit, onDone }: { m: Medicine; pare
   return (
     <li className="flex flex-wrap items-center gap-x-5 gap-y-1 py-4">
       <div className="min-w-0 flex-1 basis-56 max-sm:basis-full">
-        <strong className="font-semibold">{m.name}</strong> <span className="text-soft">{m.dosage}</span>{m.critical && <Important />}
+        <strong className="font-display text-xl font-normal">{m.name}</strong> <span className="inline-block text-soft">{m.dosage}</span>{m.critical && <Important />}
         <p className="text-soft">{[m.purpose, m.source === "vision" && "from a scan", m.endDate && `until ${day(m.endDate)}`].filter(Boolean).join(", ")}</p>
         {m.aliases.length > 0 && <p className="text-sm text-soft">Also called {m.aliases.map((a, i) => <span key={a}>{i > 0 && ", "}<Native lang={langOf(a, parent.language)}>{a}</Native></span>)}</p>}
       </div>

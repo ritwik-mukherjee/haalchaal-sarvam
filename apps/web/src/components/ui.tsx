@@ -29,7 +29,7 @@ export const Card = ({ className, children }: { className?: string; children: Re
 export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="mb-7">
-      <h1 className="text-4xl">{title}</h1>
+      <h1 className="text-4xl sm:text-5xl">{title}</h1>
       {children && <p className="mt-2 max-w-[60ch] text-lg text-soft">{children}</p>}
     </header>
   );

@@ -1,4 +1,8 @@
+import type { Parent } from "@haalchaal/server/types";
 import { useId } from "react";
+import { pronouns } from "../lib/family.ts";
+import { INDIA, time } from "../lib/format.ts";
+import { useNow } from "../lib/useNow.ts";
 
 /** Who is at the window, seen from behind, looking out. */
 export type Who = "mother" | "father" | "child";
@@ -12,7 +16,7 @@ const hourIn = (at: Date, timeZone: string) => {
   const [h, m] = at.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }).split(":").map(Number) as [number, number];
   return h + m / 60;
 };
-const SKIES = {
+export const SKIES = {
   night: { top: "#12203a", low: "#33466b", land: "#0f1c2e", far: "#1c2d49", dark: true },
   dawn: { top: "#6d86a8", low: "#f3bd8b", land: "#48566a", far: "#8c8a9c", dark: false },
   day: { top: "#7fb4c9", low: "#dcecdf", land: "#4c7a63", far: "#93b8a8", dark: false },
@@ -133,6 +137,16 @@ export function HomeWindow({ place, who, now, timeZone, label, says, plain = fal
         {label && <text x={170} y={big ? 548 : 545} textAnchor="middle" fontSize={big ? 27 : 17} fontWeight={600} fill={india ? "#fffaf0" : "#1f2f29"} style={{ fontFamily: "var(--font-sans)" }}>{label}</text>}
       </g>
     </g>
+  );
+}
+
+/** One parent's own window, with the sky as it is there now. `plain` leaves the garland off. */
+export function ParentWindow({ parent, className, plain = false, says }: { parent: Pick<Parent, "relation" | "city">; className?: string; plain?: boolean; says?: string }) {
+  const now = useNow();
+  return (
+    <svg viewBox="0 0 340 560" className={className} aria-hidden="true">
+      <HomeWindow place="india" who={pronouns(parent.relation).they === "he" ? "father" : "mother"} now={now} timeZone={INDIA} label={`${parent.city}, ${time(now)}`} plain={plain} {...(says ? { says } : {})} />
+    </svg>
   );
 }
 

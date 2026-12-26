@@ -1,26 +1,19 @@
 import type { Dashboard, StoredAlert } from "@haalchaal/server/types";
 import { Check, Phone } from "lucide-react";
 import { Link } from "react-router";
-import { cx, day, INDIA, tel, time, whenFor } from "../lib/format.ts";
-import { lateNote, pronouns, weekText } from "../lib/family.ts";
+import { cx, day, tel, time, whenFor } from "../lib/format.ts";
+import { lateNote, weekText } from "../lib/family.ts";
 import { headline, needsNumbers, type Tone } from "../lib/today.ts";
 import { useFocusOnMount } from "../lib/useFocus.ts";
 import { useNow } from "../lib/useNow.ts";
 import { Excerpt, useAnswer, usePrismSays } from "./AlertCard.tsx";
-import { HomeWindow } from "./HomeWindow.tsx";
+import { ParentWindow } from "./HomeWindow.tsx";
 import { Kolam } from "./Kolam.tsx";
 import { Button, buttonClass } from "./ui.tsx";
 
-/** The parent's own window, with the sky as it is there now. On an urgent day it stays, so the alert is still about a person. */
-function Home({ d, urgent = false }: { d: Dashboard; urgent?: boolean }) {
-  const now = useNow();
-  const { they } = pronouns(d.parent.relation);
-  return (
-    <svg viewBox="0 0 340 560" className="pointer-events-none absolute right-6 bottom-0 h-[min(94%,29rem)] w-auto max-xl:hidden" aria-hidden="true">
-      <HomeWindow plain={urgent} place="india" who={they === "he" ? "father" : "mother"} now={now} timeZone={INDIA} label={`${d.parent.city}, ${time(now)}`} />
-    </svg>
-  );
-}
+/** On an urgent day the window stays, so the alert is still about a person. */
+const Home = ({ d, urgent = false }: { d: Dashboard; urgent?: boolean }) =>
+  <ParentWindow parent={d.parent} plain={urgent} className="pointer-events-none absolute right-6 bottom-0 h-[min(94%,29rem)] w-auto max-xl:hidden" />;
 
 const FRAME = "on-dark relative overflow-hidden rounded-3xl px-6 py-7 text-white sm:px-10 sm:py-10";
 const PILL = "w-full sm:w-auto";

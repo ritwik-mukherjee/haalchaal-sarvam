@@ -6,8 +6,9 @@ import { Link } from "react-router";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useAlerts, useDashboard, useTrends } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
+import { Garland } from "../components/Garland.tsx";
 import { useParent } from "../components/Shell.tsx";
-import { Button, buttonClass, Card, Loaded, Native, PageTitle } from "../components/ui.tsx";
+import { Button, buttonClass, Card, Loaded, Native } from "../components/ui.tsx";
 import { moodEffectCaveat, moodEffectText } from "../lib/family.ts";
 import { cx, day } from "../lib/format.ts";
 import { langOf } from "../lib/script.ts";
@@ -21,12 +22,17 @@ const AXIS = { tick: { fill: "#55635b", fontSize: 13 }, tickLine: false, axisLin
 
 export function Trends() {
   const { parent } = useParent();
+  const trends = useTrends(parent.id);
   const [table, setTable] = useState(false);
   const effect = useDashboard(parent.id).data?.family.moodEffect ?? null;
   return (
     <>
-      <PageTitle title="The last 14 days">One low day is ordinary. Look for a line that keeps going the same way.</PageTitle>
-      <Loaded query={useTrends(parent.id)}>
+      <header className="on-dark dusk mb-5 overflow-hidden rounded-3xl px-5 py-7 text-white sm:px-10 sm:py-9">
+        <h1 className="text-4xl sm:text-5xl">The last 14 days</h1>
+        <p className="mt-2 mb-6 max-w-[60ch] text-lg text-white/90">One low day is ordinary. Look for a line that keeps going the same way.</p>
+        {trends.data && <Garland days={trends.data.days} />}
+      </header>
+      <Loaded query={trends}>
         {({ days, direction }) => {
           const adherence = average(days.map((d) => d.adherence));
           const mood = average(days.map((d) => d.mood));
@@ -45,8 +51,18 @@ export function Trends() {
                       <Bar dataKey="adherence" fill="var(--color-medicine)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ChartCard>
-                  <ScoreChart days={days} field="mood" color="var(--color-mood)" title="Mood" calls effect={effect && <><p>{moodEffectText(effect, parent.calledAs)}</p><p className="text-sm text-soft">{moodEffectCaveat(effect.days)}</p></>} note={mood === null ? "No scores yet" : `${mood.toFixed(1)} of 5 on average`} direction={directionText(direction.mood)} />
+                  <ScoreChart days={days} field="mood" color="var(--color-mood)" title="Mood" calls note={mood === null ? "No scores yet" : `${mood.toFixed(1)} of 5 on average`} direction={directionText(direction.mood)} />
                   <ScoreChart days={days} field="memory" color="var(--color-memory)" title="Memory recall" note={memory === null ? "No scores yet" : `${memory.toFixed(1)} of 5 on average`} direction={directionText(direction.memory)} />
+                  {effect && (
+                    <section className="grid items-center gap-x-10 gap-y-5 rounded-2xl bg-saffron-wash p-5 sm:p-6 lg:col-span-2 lg:grid-cols-2">
+                      <div><h2 className="text-2xl">Mood and your calls</h2><p className="mt-2 text-lg">{moodEffectText(effect, parent.calledAs)}</p><p className="mt-1 text-sm text-soft">{moodEffectCaveat(effect.days)}</p></div>
+                      <div className="space-y-3" aria-hidden="true">
+                        {([["Around the days you spoke", effect.after, "bg-terracotta"], ["On the other days", effect.otherwise, "bg-edge"]] as const).map(([label, score, fill]) => (
+                          <div key={label}><p className="flex items-baseline justify-between">{label}<span className="font-display text-2xl">{score.toFixed(1)}</span></p><div className="mt-1 h-3 rounded-full bg-paper"><div className={cx("h-full rounded-full", fill)} style={{ width: `${((score - 1) / 4) * 100}%` }} /></div></div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </div>
               )}
               <p className="mt-3 text-soft">Mood and recall are estimated from what was said on calls. They are not a medical test.</p>
@@ -73,15 +89,12 @@ function ChartCard({ title, note, direction, className, footer, children }: { ti
   );
 }
 
-function ScoreChart({ days, field, color, title, note, direction, calls = false, effect }: { /** Marks the days on which the family really spoke. */ calls?: boolean; effect?: React.ReactNode; direction: string; days: TrendDay[]; field: "mood" | "memory"; color: string; title: string; note: string }) {
+function ScoreChart({ days, field, color, title, note, direction, calls = false }: { /** Marks the days on which the family really spoke. */ calls?: boolean; direction: string; days: TrendDay[]; field: "mood" | "memory"; color: string; title: string; note: string }) {
   const last = days.findLastIndex((d) => d[field] !== null);
   const spoke = calls ? days.filter((d) => d.familyCall) : [];
   return (
     <ChartCard title={title} note={note} direction={direction} footer={spoke.length > 0 && (
-      <div className="mt-3">
-        <p className="flex items-start gap-2 text-sm"><Phone className="mt-0.5 size-4 shrink-0 fill-terracotta text-terracotta" aria-hidden />A day you or the family spoke: {spoke.map((d) => day(d.date)).join(", ")}</p>
-        {effect && <div className="mt-3 border-t border-line pt-3">{effect}</div>}
-      </div>
+        <p className="mt-3 flex items-start gap-2 text-sm"><Phone className="mt-0.5 size-4 shrink-0 fill-terracotta text-terracotta" aria-hidden />A day you or the family spoke: {spoke.map((d) => day(d.date)).join(", ")}</p>
     )}>
       <LineChart accessibilityLayer={false} data={days} margin={{ top: 26, right: 30, left: 0 }}>
         <CartesianGrid vertical={false} stroke="#ebdcc3" />
@@ -134,11 +147,11 @@ function DayByDay({ days, language }: { days: TrendDay[]; language: LanguageId }
   return (
     <section className="mt-10">
       <h2 className="mb-3 text-3xl">Day by day</h2>
-      <Card className="!py-2">
+      <Card className="!py-3">
         <ol className="divide-y divide-line">
           {days.toReversed().map((d) => (
-            <li key={d.date} className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[8rem_1fr]">
-              <h3 className="font-sans font-semibold">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}{d.familyCall && <Phone className="ml-2 inline size-4 fill-terracotta text-terracotta" role="img" aria-label="The family spoke that day" />}</h3>
+            <li key={d.date} className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[9rem_1fr]">
+              <h3 className="text-xl">{day(d.date, { weekday: "short", day: "numeric", month: "short" })}{d.familyCall && <Phone className="ml-2 inline size-4 fill-terracotta text-terracotta" role="img" aria-label="The family spoke that day" />}</h3>
               {d.callId ? (
                 <div className="min-w-0">
                   {d.label && <p className="font-semibold">{d.label}</p>}
