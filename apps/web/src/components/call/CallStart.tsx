@@ -82,7 +82,7 @@ export function CallStart({ demo, error, onStart, returning }: { demo: boolean; 
                     return (
                       <li key={s.id}>
                         <button type="button" onClick={() => play(s)} className="group flex h-full w-full items-stretch overflow-hidden rounded-2xl border border-line bg-paper text-left transition-colors hover:border-terracotta">
-                          <span className="relative w-24 shrink-0 overflow-hidden sm:w-32"><StoryArt scene={SCENE[s.id] ?? "tea"} className="absolute inset-0 size-full transition-transform duration-500 group-hover:scale-105" /><span className="absolute bottom-3 left-3 grid size-11 place-items-center rounded-full bg-paper text-terracotta shadow-md transition-colors group-hover:bg-terracotta group-hover:text-white"><Play className="size-5 translate-x-px fill-current" aria-hidden /></span></span>
+                          <span className="relative w-24 shrink-0 overflow-hidden sm:w-32"><StoryArt drawn scene={SCENE[s.id] ?? "tea"} className="absolute inset-0 size-full transition-transform duration-500 group-hover:scale-105" /><span className="absolute bottom-3 left-3 grid size-11 place-items-center rounded-full bg-paper text-terracotta shadow-md transition-colors group-hover:bg-terracotta group-hover:text-white"><Play className="size-5 translate-x-px fill-current" aria-hidden /></span></span>
                           <span className="min-w-0 p-4 sm:p-5">
                             <span className="block font-display text-xl leading-tight">{s.title}</span>
                             <span className="mt-0.5 block text-sm text-soft">{s.languageLabel}. {minutes(s)}{other && `, with ${other.calledAs} in ${other.city}`}</span>

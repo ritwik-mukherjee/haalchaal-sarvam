@@ -86,7 +86,7 @@ Every model, endpoint and setting is in [docs/SARVAM.md](docs/SARVAM.md).
 | | |
 |---|---|
 | ![The Today screen. "Amma is doing well. She has three things to tell you", with a Call Amma button and questions to ask her in Hindi.](docs/today.png) | ![The call screen. The conversation in Hindi and English beside Prism's answers, with medical emergency at 84%. Simulated.](docs/call.png) |
-| ![The prescription scanner, with each medicine waiting to be checked against the paper.](docs/scan.png) | ![The Memories screen, with a drawing of a borrowed scooter beside a 1974 story, in her own words and in English.](docs/memories.png) |
+| ![The prescription scanner, with each medicine waiting to be checked against the paper.](docs/scan.png) | ![The Memories screen, with a painting of a couple pushing a borrowed scooter beside a 1974 story, in her own words and in English.](docs/memories.png) |
 
 - **The parent's phone** (`/p/sunita`): one button, very large type, only their own language, and no scores.
 - **Today**: how they are in one sentence, then what to ask, what they asked for, and your calls.

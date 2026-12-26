@@ -81,6 +81,9 @@ export type Scene = keyof typeof SCENES;
 const PICTURES = import.meta.glob<string>("../assets/stories/*.{webp,jpg,png}", { eager: true, query: "?url", import: "default" });
 export const pictureOf = (scene: Scene) => Object.entries(PICTURES).find(([path]) => path.replace(/^.*\/|\.\w+$/g, "") === scene)?.[1];
 
+/** What must stay in view when a narrow card or a phone crops a picture. */
+const FOCUS: Partial<Record<Scene, string>> = { scooter: "46% 50%", kitchen: "40% 50%", rain: "85% 0%", temple: "50% 70%", train: "50% 60%" };
+
 const WORDS: [RegExp, Scene][] = [
   [/\b(scooter|motorcycle|motorbike)\b/i, "scooter"], [/\b(train|railway|compartment)\b/i, "train"], [/\b(rain|rained|monsoon|umbrella)\b/i, "rain"],
   [/\b(temple|bhajanai|festival|diwali|pongal|navratri|puja)\b/i, "temple"], [/\b(poli|cook|cooked|recipe|kitchen|jaggery|ladoo)\b/i, "kitchen"],
@@ -91,9 +94,9 @@ export function sceneOf(m: Pick<Memory, "title" | "theme" | "translations">): Sc
   return WORDS.find(([words]) => words.test(said))?.[1] ?? (m.theme === "recipe" ? "kitchen" : m.theme === "festival" ? "temple" : "tea");
 }
 
-/** Decoration only: what the picture shows is always in words beside it. */
-export function StoryArt({ scene, className }: { scene: Scene; className?: string }) {
-  const picture = pictureOf(scene);
-  if (picture) return <img src={picture} alt="" loading="lazy" className={cx("object-cover", className)} />;
+/** Decoration only: what the picture shows is always in words beside it. `drawn` keeps the drawing, for a set where not every scene has a picture. */
+export function StoryArt({ scene, className, drawn = false }: { scene: Scene; className?: string; drawn?: boolean }) {
+  const picture = drawn ? undefined : pictureOf(scene);
+  if (picture) return <img src={picture} alt="" loading="lazy" className={cx("object-cover", className)} style={{ objectPosition: FOCUS[scene] }} />;
   return <svg viewBox="0 0 240 300" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">{SCENES[scene]}</svg>;
 }
