@@ -149,7 +149,7 @@ export const SCENARIOS: Scenario[] = [
         triage: triage(0.01, 0.03, [0.93, 0.06, 0.01], [0.97, 0.02, 0.01], [0.9, 0.085, 0.01, 0.005]),
         facts: {
           mood: 4.7, moodLabel: "Nostalgic and happy", memory: 4.9, memoryCues: ["Recalled the year, the street and her father's exact words"],
-          story: { title: "The evening it finally rained", theme: "childhood", era: "1972", ...MONSOON },
+          story: { title: "The evening it finally rained", theme: "youth", era: "1972", ...MONSOON },
           summary: "She told a vivid story about the 1972 drought and the evening the rain finally came to Laxmi Road. It is saved in Memories.",
           talkingPoints: [{ topic: "The evening it finally rained", why: "She was twenty, and the whole of Laxmi Road came out to get wet.", opener: { text: "अम्मा, त्या संध्याकाळी लक्ष्मी रोडवर तुमच्यासोबत अजून कोण होतं?", english: "Amma, who else was with you on Laxmi Road that evening?" } }],
         },

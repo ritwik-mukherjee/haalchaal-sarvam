@@ -82,7 +82,7 @@ const PICTURES = import.meta.glob<string>("../assets/stories/*.{webp,jpg,png}", 
 export const pictureOf = (scene: Scene) => Object.entries(PICTURES).find(([path]) => path.replace(/^.*\/|\.\w+$/g, "") === scene)?.[1];
 
 /** What must stay in view when a narrow card or a phone crops a picture. */
-const FOCUS: Partial<Record<Scene, string>> = { scooter: "46% 50%", kitchen: "40% 50%", rain: "85% 0%", temple: "50% 70%", train: "50% 60%" };
+const FOCUS: Partial<Record<Scene, string>> = { scooter: "46% 50%", kitchen: "40% 50%", rain: "50% 90%", temple: "50% 70%", train: "50% 60%" };
 
 const WORDS: [RegExp, Scene][] = [
   [/\b(scooter|motorcycle|motorbike)\b/i, "scooter"], [/\b(train|railway|compartment)\b/i, "train"], [/\b(rain|rained|monsoon|umbrella)\b/i, "rain"],
