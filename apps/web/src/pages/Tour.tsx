@@ -5,9 +5,10 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, refreshAll, useParents, useScenarios, useStatus } from "../api.ts";
 import { Kolam } from "../components/Kolam.tsx";
+import { Landing } from "../components/Landing.tsx";
 import { type PhoneMode, PhoneScreen } from "../components/PhoneScreen.tsx";
 import { Pipeline } from "../components/TelemetryBar.tsx";
-import { Button, buttonClass, Loaded, Native, Notice } from "../components/ui.tsx";
+import { Button, buttonClass, Loaded } from "../components/ui.tsx";
 import { chime, unlockAudio } from "../lib/audio.ts";
 import { cx } from "../lib/format.ts";
 import { FEATURED } from "../lib/teasers.ts";
@@ -43,7 +44,7 @@ export function Tour() {
   const parents = useParents(), status = useStatus();
   const parent = parents.data?.find((p) => p.id === "sunita") ?? parents.data?.[0];
   return (
-    <div className="grid h-dvh bg-sand p-4 [&>p]:place-self-center">
+    <div className="grid min-h-dvh bg-sand p-4 [&>p]:place-self-center">
       <Loaded query={status}>{(s) => (parent ? <Show key={parent.id} parent={parent} status={s} /> : <p role="status">Loading</p>)}</Loaded>
     </div>
   );
@@ -124,29 +125,16 @@ function Show({ parent, status }: { parent: Parent; status: Status }) {
     return () => removeEventListener("keydown", press);
   }, [playing]);
 
-  if (scene === "gate" || scene === "end") {
+  if (scene === "gate") return <Landing parent={parent} busy={busy} ready={Boolean(scenarios.data)} error={error} onStart={begin} />;
+  if (scene === "end") {
     return (
       <Cover>
-        {scene === "gate" ? (
-          <>
-            <h1 className="text-4xl sm:text-5xl">Every Sunday I ask my mother how she is.</h1>
-            <Native lang="hi-IN" className="mt-6 block font-display text-4xl text-saffron">“सब ठीक है, बेटा।”</Native>
-            <p className="mt-2 text-xl">“Everything is fine, dear.” She lives alone in Pune. I live in London.</p>
-            {error && <div className="mt-6 text-left"><Notice>{error}</Notice></div>}
-            <Button kind="saffron" large className="mt-9" busy={busy} disabled={!scenarios.data} onClick={begin}><Play className="size-5 fill-current" aria-hidden />Restore the sample family and start</Button>
-            <p className="mt-4">This deletes anything you have added or changed. About two minutes, with sound.</p>
-            <Link to="/call" className="mt-3 inline-flex min-h-11 items-center underline underline-offset-4">Keep my data and go back</Link>
-          </>
-        ) : (
-          <>
             <h1 className="text-5xl">Call her. You already know how she is.</h1>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
               <Link to="/" className={buttonClass("saffron", true)}>Open the dashboard</Link>
               <Link to="/call" className={buttonClass("onDark", true)}>Try a call yourself</Link>
               <Button kind="onDark" large onClick={() => { call.clear(); setScene("gate"); }}>Watch again</Button>
             </div>
-          </>
-        )}
       </Cover>
     );
   }
@@ -155,7 +143,7 @@ function Show({ parent, status }: { parent: Parent; status: Status }) {
   const line = state.lines.at(-1);
   const failed = error ?? state.error;
   return (
-    <main className="mx-auto flex min-h-0 w-full max-w-[1840px] flex-col gap-3">
+    <main className="mx-auto flex h-[calc(100dvh-2rem)] min-h-0 w-full max-w-[1840px] flex-col gap-3">
       <h1 className="sr-only">The two-minute tour</h1>
       <div className="flex items-baseline justify-between gap-4 px-1">
         <p className="font-display text-xl">{parent.calledAs}, {parent.city}</p>

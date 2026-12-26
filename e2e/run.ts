@@ -114,6 +114,21 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     assert.equal(await page.getByRole("button", { name: "I called Amma" }).count(), 0);
     await page.close();
   }],
+  ["the landing page is accessible on both sizes, and the tour starts and fits the window", async (browser) => {
+    const phone = await open(browser, 360, 780);
+    await phone.goto(`${URL}/tour`, { waitUntil: "networkidle" });
+    await audit(phone, "phone-landing");
+    await phone.close();
+    const page = await open(browser, 1360, 850);
+    await page.goto(`${URL}/tour`, { waitUntil: "networkidle" });
+    await audit(page, "desktop-landing");
+    await page.getByRole("button", { name: "Watch the tour" }).click();
+    await page.getByTitle("Rohan's dashboard").waitFor();
+    await page.getByText("Before anything answers her").waitFor({ timeout: 60_000 });
+    assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight)), 0, "the tour runs below the window");
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "desktop-tour.png") });
+    await page.close();
+  }],
   ["the story call saves a translated memory", async (browser) => {
     const page = await open(browser, 390, 844);
     await page.goto(`${URL}/call`);

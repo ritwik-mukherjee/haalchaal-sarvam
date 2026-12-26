@@ -47,15 +47,13 @@ function Studio({ parent, demo, thresholds }: { parent: Parent; demo: boolean; t
     return (
       <>
         {title}
-        <div className="grid items-start gap-5 xl:grid-cols-[1fr_24rem]">
-          <div className="min-w-0 space-y-5">
-            <CallResult result={state.result} parent={parent} onAgain={call.clear} />
-            <details className="group">
+        <div className="space-y-5">
+          <CallResult result={state.result} parent={parent} panel={panel("")} onAgain={call.clear} transcript={
+            <details>
               <summary className="min-h-11 cursor-pointer py-2 font-semibold text-terracotta">Read the whole conversation, {lines.length} lines</summary>
               <Transcript lines={lines} code={code} parent={parent} className="mt-2" empty="Nothing was said." />
             </details>
-          </div>
-          {panel("")}
+          } />
         </div>
         <div className="mt-5"><TelemetryBar telemetry={state.telemetry} label="Sarvam models used to write up the call" /></div>
       </>

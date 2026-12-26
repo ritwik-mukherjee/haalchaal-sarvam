@@ -67,6 +67,7 @@ function TodayView({ d }: { d: Dashboard }) {
       <LiveStrip parent={parent} />
       {answered && !urgent && <Thanks key={answered.id} d={d} alert={answered} onUndo={() => setAnswered(null)} />}
       {urgent ? <CriticalHero d={d} alert={urgent} onAnswer={setAnswered} /> : <Hero d={d} tone={tone === "critical" ? "attention" : tone} />}
+      <Glance d={d} />
       {unchecked && <div className="mt-5"><Notice tone="note">{unchecked}</Notice></div>}
       {others.length > 0 && (
         <section className="mt-8">
@@ -89,16 +90,16 @@ function TodayView({ d }: { d: Dashboard }) {
   );
 }
 
-function TheDay({ d }: { d: Dashboard }) {
-  const { latestCall: call, medicines } = d;
+/** The day at a glance, straight under the headline. */
+function Glance({ d }: { d: Dashboard }) {
+  const { medicines } = d;
   const eaten = d.meals.filter((m) => m.eaten), skipped = d.meals.filter((m) => !m.eaten);
   const names = (list: typeof eaten) => list.map((m) => m.meal).join(", ").replace(/, ([^,]*)$/, " and $1");
   const missed = medicines.items.filter((i) => i.status === "missed");
   const recall = d.memory?.score ?? null;
   return (
-    <section className="mt-12">
-      <h2 className="text-3xl">How the day is going</h2>
-      <dl className="mt-3 grid grid-cols-2 gap-x-5 border-y border-line sm:divide-x sm:divide-line lg:grid-cols-4 lg:gap-x-0">
+    <section aria-label="The day at a glance" className="mt-6">
+      <dl className="grid grid-cols-2 gap-x-5 border-y border-line sm:divide-x sm:divide-line lg:grid-cols-4 lg:gap-x-0">
         <Fact label="Medicines" value={medicines.total ? `${medicines.taken} of ${medicines.total}` : "None"} note={!medicines.total ? "on the schedule" : missed.length ? `${missed.map((m) => m.name).join(", ")} missed` : "taken so far"}
           dot={missed.some((m) => m.critical) ? DOT.bad : missed.length ? DOT.low : medicines.taken ? DOT.good : DOT.unknown} />
         <Fact label="Meals" value={d.meals.length ? `${eaten.length} of ${d.meals.length}` : "Not known"} note={skipped.length ? `${names(skipped)} skipped` : eaten.length ? `${names(eaten)} eaten` : "ask on the next call"}
@@ -107,9 +108,17 @@ function TheDay({ d }: { d: Dashboard }) {
         <Fact label="Memory" value={recall === null ? "Not known" : recall >= 4 ? "Steady" : recall >= 3 ? "Small slips" : "Keep an eye"} note={recall === null ? "from the next check-in" : d.memory!.cues[0] ?? `recall ${recall} of 5`}
           dot={recall === null ? DOT.unknown : recall >= 3 ? DOT.good : DOT.low} />
       </dl>
-      <div className="mt-7 grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
+    </section>
+  );
+}
+
+function TheDay({ d }: { d: Dashboard }) {
+  const { latestCall: call, medicines } = d;
+  return (
+    <section className="mt-12">
+      <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
         <div>
-          <h3 className="text-2xl">Today's medicines</h3>
+          <h2 className="text-3xl">Today's medicines</h2>
           {medicines.items.length
             ? <ul className="mt-1 divide-y divide-line">{medicines.items.map((i) => <Dose key={i.medicineId + i.slot} dose={i} />)}</ul>
             : <p className="mt-2 text-soft">No medicines on the schedule yet.</p>}
@@ -117,7 +126,7 @@ function TheDay({ d }: { d: Dashboard }) {
         </div>
         {call && (
           <div>
-            <h3 className="text-2xl">Latest check-in</h3>
+            <h2 className="text-3xl">Latest check-in</h2>
             <p className="mt-1 text-soft">{day(call.date, { weekday: "long", day: "numeric", month: "long" })}, {time(call.endedAt, INDIA)}, in {LANGUAGES[call.language].label}</p>
             {call.highlights.map((h) => (
               <blockquote key={h.original} className="mt-4 border-l-3 border-terracotta pl-4">

@@ -29,7 +29,7 @@ npm install
 npm start
 ```
 
-Open <http://localhost:8788>, or <http://localhost:8788/tour> for the guided tour: the parent's phone and the dashboard, side by side.
+Open <http://localhost:8788>, or <http://localhost:8788/tour> for the landing page and the guided tour: the parent's phone and the dashboard, side by side.
 
 With no key it runs in **Demo Mode**. To go live:
 

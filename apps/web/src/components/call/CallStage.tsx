@@ -12,8 +12,8 @@ import { Button, Card, Native, Notice } from "../ui.tsx";
 import { VoiceOrb } from "../VoiceOrb.tsx";
 
 const phaseText = (phase: Phase, name: string): string => ({
-  idle: "", connecting: "Connecting", agent: "The companion is speaking", ready: `Your turn, ${name}`, mic: "Opening the microphone", recording: "Listening",
-  thinking: "Thinking", fetching: "Sarvam is preparing the next line", parent: `${name} is speaking`, ending: "Writing up the call", ended: "Call ended",
+  idle: "", connecting: "Connecting", agent: "Companion speaking", ready: `Your turn, ${name}`, mic: "Opening the microphone", recording: "Listening",
+  thinking: "Thinking", fetching: "Sarvam is preparing the next line", parent: `${name} speaking`, ending: "Writing up the call", ended: "Call ended",
 })[phase];
 
 const Key = ({ children }: { children: string }) => <kbd className="ml-1 hidden rounded border border-current/40 px-1.5 font-sans text-xs font-normal opacity-80 min-[1700px]:inline" aria-hidden="true">{children}</kbd>;
@@ -57,7 +57,7 @@ export function CallStage({ parent, demo, call, className }: { parent: Parent; d
       <div className="flex shrink-0 items-center gap-3 sm:gap-4">
         <VoiceOrb active={["agent", "recording", "parent"].includes(phase)} color={parentSide ? "#e3a13a" : "#f0c9a8"} className={cx("w-14 shrink-0 sm:w-19", scenario && "max-sm:hidden")} />
         <div className="min-w-0 flex-1">
-          <p ref={heading} tabIndex={-1} className="font-display text-lg leading-tight outline-none sm:text-2xl short:text-xl">{status}{phase === "recording" && <Seconds />}</p>
+          <p ref={heading} tabIndex={-1} className="font-display text-lg leading-tight outline-none sm:text-xl">{status}{phase === "recording" && <Seconds />}</p>
         </div>
         {scenario && canEnd && !finished && (
           <div className="flex shrink-0 gap-2">
@@ -131,6 +131,18 @@ function Seconds() {
 export function Transcript({ lines, code, parent, className, empty }: { lines: Line[]; code: string; parent: Parent; className?: string; empty: ReactNode }) {
   const box = useRef<HTMLOListElement>(null);
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" }); }, [lines.length]);
+  // An alert arriving above takes some of this box's height, which would hide the newest line.
+  useEffect(() => {
+    const list = box.current;
+    if (!list) return;
+    let height = list.clientHeight;
+    const watcher = new ResizeObserver(() => {
+      if (list.clientHeight < height) list.scrollTop += height - list.clientHeight;
+      height = list.clientHeight;
+    });
+    watcher.observe(list);
+    return () => watcher.disconnect();
+  }, []);
   return (
     <Card className={cx("relative flex min-h-0 flex-col !p-4 sm:!px-5", className)}>
       <h2 className="text-xl short:sr-only">Transcript</h2>
@@ -165,7 +177,7 @@ export function SavedAlerts({ alerts, parent }: { alerts: StoredAlert[]; parent:
   if (!worst) return null;
   const urgent = worst.severity === "critical";
   return (
-    <section role="alert" className={cx("rise shrink-0 rounded-2xl px-4 py-3 sm:px-5", urgent ? "on-dark bg-critical text-white" : "border border-saffron bg-saffron-wash")}>
+    <section role="alert" className={cx("shrink-0 rounded-2xl px-4 py-3 sm:px-5", urgent ? "alarm on-dark bg-critical text-white" : "rise border border-saffron bg-saffron-wash")}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
           <h2 className="text-xl">{worst.title}</h2>

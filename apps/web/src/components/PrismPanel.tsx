@@ -30,24 +30,25 @@ function Climb({ past, line, tone, className }: { past: Past; line: number; tone
   );
 }
 
-function Row({ risk, past }: { risk: Risk; past: Past }) {
+/** During a call only what crossed its line is spelled out. The review afterwards shows every option Prism gave. */
+function Row({ risk, past, detail }: { risk: Risk; past: Past; detail: boolean }) {
   const { label, type, value, line, over, tone, options } = risk;
   const heard = past.filter((v) => v !== null);
   return (
     <li>
       <div className="flex items-end gap-2">
         <span className="font-semibold leading-tight">{label}</span>
-        <code className="text-xs leading-tight text-soft">{type}</code>
-        <Climb past={past} line={line} tone={tone} className="ml-auto h-6" />
+        {detail && <code className="text-xs leading-tight text-soft">{type}</code>}
+        {detail ? <Climb past={past} line={line} tone={tone} className="ml-auto h-6" /> : <span className="ml-auto" />}
         <span className={cx("w-13 text-right text-lg leading-tight font-semibold tabular-nums", over && (tone === "critical" ? "text-critical" : "text-terracotta"))}>{percent(value)}</span>
       </div>
       <div className="relative mt-1.5 h-2 rounded-full bg-shell" aria-hidden="true">
         <div className={cx("h-full rounded-full transition-[width] duration-700", over ? FILL[tone] : "bg-forest")} style={{ width: `${Math.max(1.5, value * 100)}%` }} />
         <span className="absolute -inset-y-1 w-0.5 rounded-full bg-ink ring-2 ring-paper" style={{ left: `${line * 100}%` }} />
       </div>
-      <p className="mt-1 flex justify-between gap-2 text-xs text-soft short:sr-only">
+      <p className={cx("mt-1 flex justify-between gap-2 text-xs text-soft short:sr-only", !detail && !over && "sr-only")}>
         <span className={cx(over && "font-semibold text-ink")}>{over ? "Over its alert line" : `Alerts at ${percent(line)}`}</span>
-        {options.length > 0 && <span className="tabular-nums">{options.map(([name, p]) => `${name} ${percent(p)}`).join(", ")}</span>}
+        {detail && options.length > 0 && <span className="tabular-nums">{options.map(([name, p]) => `${name} ${percent(p)}`).join(", ")}</span>}
       </p>
       {heard.length > 1 && <span className="sr-only">Turn by turn: {past.map((v) => (v === null ? "no answer" : percent(v))).join(", ")}.</span>}
     </li>
@@ -70,7 +71,7 @@ export function ReplyChecked({ check }: { check: ReplyCheck }) {
 function Loud({ risk, past, said, code }: { risk: Risk; past: Past; said: Judgement | undefined; code: string }) {
   const critical = risk.tone === "critical";
   return (
-    <div className={cx("on-dark rise rounded-xl px-4 pt-3 pb-3.5 text-white", critical ? "bg-critical" : "bg-terracotta")}>
+    <div className={cx("on-dark rounded-xl px-4 pt-3 pb-3.5 text-white", critical ? "alarm bg-critical" : "rise bg-terracotta")}>
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="font-semibold leading-tight">{risk.label}</p>
@@ -122,11 +123,11 @@ export function PrismPanel({ triage, history, simulated, missing, final, thresho
         <>
           <div className="mt-3">
             {missing ? <p className="font-semibold">Prism's last answer, from an earlier turn</p>
-              : loud ? <Loud risk={loud} past={past(loud.id)} said={worst ?? undefined} code={code} />
+              : loud ? <Loud key={loud.id} risk={loud} past={past(loud.id)} said={worst ?? undefined} code={code} />
                 : <p className="rounded-xl bg-forest-wash px-4 py-2.5 font-semibold">{QUIET[topUrgency(triage)]}</p>}
           </div>
-          <ul className={cx("mt-4 flex flex-1 flex-col justify-between gap-2.5", missing && "grayscale")}>
-            {full.map((r) => <Row key={r.id} risk={r} past={past(r.id)} />)}
+          <ul className={cx("mt-4 flex flex-col gap-3.5 short:gap-2.5", missing && "grayscale")}>
+            {full.map((r) => <Row key={r.id} risk={r} past={past(r.id)} detail={final} />)}
           </ul>
           {quiet.length > 0 && (
             <p className="mt-3 border-t border-line pt-2 text-sm text-soft">Also checked: {quiet.map((r, i) => <span key={r.id} className="tabular-nums">{i > 0 && ", "}{r.label.toLowerCase().replace("otp", "OTP")} <span className="font-semibold text-ink">{percent(r.value)}</span></span>)}</p>

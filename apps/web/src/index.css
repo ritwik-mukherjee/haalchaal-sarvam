@@ -84,11 +84,18 @@
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .kolam-moving { animation: kolam-draw 9s linear infinite; }
 .rise { animation: rise 260ms ease-out; }
+/* An emergency lands once, with one ring around it, and then keeps still. */
+@keyframes alarm {
+  from { opacity: 0; transform: scale(0.96); box-shadow: 0 0 0 0 rgb(157 31 26 / 0.55); }
+  35% { opacity: 1; transform: none; }
+  to { box-shadow: 0 0 0 18px rgb(157 31 26 / 0); }
+}
+.alarm { animation: alarm 900ms ease-out; }
 /* One unbroken line that joins up with itself. */
 @keyframes kolam-join { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .kolam-joining { stroke-dasharray: 1; animation: kolam-join 2.2s cubic-bezier(0.45, 0, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .kolam-moving, .kolam-joining, .rise { animation: none; }
+  .kolam-moving, .kolam-joining, .rise, .alarm { animation: none; }
   * { transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
 

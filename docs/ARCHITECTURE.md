@@ -4,7 +4,7 @@ HaalChaal is one Node process and one browser app. There is no queue, no cloud s
 
 | Piece | Path | What it does |
 |---|---|---|
-| Web app | `apps/web` | React 19, Vite, Tailwind v4, Recharts. The child's dashboard, the parent's phone screen (`/p/:parentId`) and the side-by-side tour (`/tour`). |
+| Web app | `apps/web` | React 19, Vite, Tailwind v4, Recharts. The child's dashboard, the parent's phone screen (`/p/:parentId`) and the landing page with the side-by-side tour (`/tour`). |
 | API server | `apps/server` | Hono on Node, SQLite through `node:sqlite`. Owns the call pipeline, the alert policy and every SQL statement. |
 | Sarvam client | `packages/sarvam` | One interface, `SarvamClient`, with two implementations: live (the official `sarvamai` SDK) and demo (no network, every result marked simulated). |
 | Checks | `e2e` | Browser flows in Chrome, and a script that calls every Sarvam model with a real key. |
