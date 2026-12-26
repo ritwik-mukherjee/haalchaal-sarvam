@@ -1,7 +1,7 @@
 import type { Triage } from "@haalchaal/sarvam/types";
 import type { CallEnd, TurnResult } from "@haalchaal/server/types";
 import { describe, expect, it } from "vitest";
-import { EMPTY, finished, judged, settled, withLines } from "../src/lib/call-state.ts";
+import { EMPTY, finished, judged, settled, shownAlerts, withLines } from "../src/lib/call-state.ts";
 
 const calm = { medicalEmergency: 0.03 } as Triage;
 const turn = (triage: Triage | null): TurnResult => ({
@@ -31,5 +31,13 @@ describe("the call's state", () => {
     const end = (call: unknown) => finished({ ...EMPTY, triage: calm }, { call, memory: null, alerts: [], telemetry: [], warnings: [] } as unknown as CallEnd);
     expect(end({ triage: null }).triageMissing).toBe(true);
     expect(end(null).triageMissing).toBe(false);
+  });
+  it("keeps an urgent alert up while the next line is on its way", () => {
+    const urgent = { id: "a", severity: "critical" } as never;
+    const at = (step: number) => shownAlerts({ step, alerts: [urgent], fresh: [urgent] });
+    expect(at(2)).toEqual([]); // judged, and the alert's own step is next
+    expect(at(3)).toEqual([urgent]);
+    expect(at(0)).toEqual([urgent]); // the next turn has begun
+    expect(at(1)).toEqual([urgent]);
   });
 });

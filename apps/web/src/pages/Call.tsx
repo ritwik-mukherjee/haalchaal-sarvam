@@ -9,6 +9,7 @@ import { PrismPanel, PrismStrip } from "../components/PrismPanel.tsx";
 import { useParent } from "../components/Shell.tsx";
 import { Pipeline, TelemetryBar } from "../components/TelemetryBar.tsx";
 import { Loaded } from "../components/ui.tsx";
+import { shownAlerts } from "../lib/call-state.ts";
 import { percent } from "../lib/format.ts";
 import { loudest, risks } from "../lib/prism.ts";
 import { useCall } from "../lib/useCall.ts";
@@ -61,7 +62,7 @@ function Studio({ parent, demo, thresholds }: { parent: Parent; demo: boolean; t
   }
 
   // The alert appears when its step lights, before the answer does.
-  const saved = state.step >= 3 ? state.alerts : state.alerts.filter((a) => !state.fresh.includes(a));
+  const saved = shownAlerts(state);
   const loud = triage && !triageMissing ? loudest(risks(triage, thresholds), triage.childAlertUrgency.call_immediately) : null;
   const verdict = !triage || triageMissing ? "" : loud ? `${loud.label}, ${percent(loud.value)}, over its alert line` : "nothing over an alert line";
   return (

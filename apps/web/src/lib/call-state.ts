@@ -64,6 +64,10 @@ export function judged(state: CallState, turn: TurnResult): CallState {
   };
 }
 
+/** The alerts on screen. A new one waits for its own step, and from then on it stays, through the next line too. */
+export const shownAlerts = ({ step, alerts, fresh }: Pick<CallState, "step" | "alerts" | "fresh">): StoredAlert[] =>
+  step === 2 ? alerts.filter((a) => !fresh.includes(a)) : alerts;
+
 /** Whether the microphone may open by itself now. After two silences in a row it waits to be asked. */
 export const mayListen = (s: Pick<CallState, "phase" | "scenario" | "handsFree" | "misses">): boolean =>
   s.phase === "ready" && s.scenario === null && s.handsFree && s.misses < 2;
