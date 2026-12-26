@@ -44,9 +44,9 @@ export function Tour() {
   const parents = useParents(), status = useStatus();
   const parent = parents.data?.find((p) => p.id === "sunita") ?? parents.data?.[0];
   return (
-    <div className="grid min-h-dvh bg-sand p-4 [&>p]:place-self-center">
-      <Loaded query={status}>{(s) => (parent ? <Show key={parent.id} parent={parent} status={s} /> : <p role="status">Loading</p>)}</Loaded>
-    </div>
+    <Loaded query={status} fallback={(state) => <div className="grid min-h-dvh place-items-center p-4">{state}</div>}>
+      {(s) => (parent ? <Show key={parent.id} parent={parent} status={s} /> : <p role="status" className="p-8 text-center">Loading</p>)}
+    </Loaded>
   );
 }
 
@@ -143,7 +143,7 @@ function Show({ parent, status }: { parent: Parent; status: Status }) {
   const line = state.lines.at(-1);
   const failed = error ?? state.error;
   return (
-    <main className="mx-auto flex h-[calc(100dvh-2rem)] min-h-0 w-full max-w-[1840px] flex-col gap-3">
+    <main className="mx-auto flex h-dvh min-h-0 w-full p-4 max-w-[1840px] flex-col gap-3">
       <h1 className="sr-only">The two-minute tour</h1>
       <div className="flex items-baseline justify-between gap-4 px-1">
         <p className="font-display text-xl">{parent.calledAs}, {parent.city}</p>
@@ -176,7 +176,7 @@ function Show({ parent, status }: { parent: Parent; status: Status }) {
 }
 
 const Cover = ({ children }: { children: ReactNode }) => (
-  <main className="on-dark relative grid place-items-center overflow-hidden rounded-3xl bg-forest p-8 text-center text-white">
+  <main className="on-dark dusk relative m-4 grid min-h-[calc(100dvh-2rem)] place-items-center overflow-hidden rounded-3xl bg-forest p-8 text-center text-white">
     <Kolam columns={8} rows={9} className="pointer-events-none absolute inset-0 m-auto h-[130%] w-auto text-saffron opacity-12" weight={0.08} />
     <div className="relative max-w-3xl">{children}</div>
   </main>

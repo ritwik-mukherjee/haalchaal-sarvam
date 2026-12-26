@@ -148,7 +148,7 @@ export function Shell() {
                           <li key={to} className={cx("min-w-0 flex-1", to === "/settings" && "max-lg:hidden")}>
                             <NavLink to={to} end className={({ isActive }) => cx(
                               "relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[13px] lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-base",
-                              isActive ? "font-semibold text-terracotta lg:bg-shell lg:text-ink" : "text-soft hover:text-ink")}>
+                              "transition-colors", isActive ? "font-semibold text-terracotta lg:bg-forest lg:text-white" : "text-soft hover:text-ink lg:hover:bg-shell/60")}>
                               <Icon className="size-5" aria-hidden />{label}{to === "/" && <OpenCount parentId={parent.id} />}
                             </NavLink>
                           </li>

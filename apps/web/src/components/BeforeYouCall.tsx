@@ -15,10 +15,10 @@ import { Button, Native } from "./ui.tsx";
 export function BeforeYouCall({ points, parent, sound }: { points: TalkingPoint[]; parent: Parent; sound: Sound }) {
   if (!points.length) return null;
   return (
-    <section>
+    <section className="rounded-2xl border border-line bg-paper px-5 pt-5 sm:px-7 sm:pt-6">
       <h2 className="text-3xl">Before you call</h2>
       <p className="mt-1 text-soft">From what {parent.calledAs} said, with a way to begin.</p>
-      <ul className="mt-4 divide-y divide-line border-y border-line">
+      <ul className="mt-4 divide-y divide-line border-t border-line">
         {points.map((p) => <Point key={p.topic} point={p} parent={parent} sound={sound} />)}
       </ul>
     </section>
@@ -29,7 +29,7 @@ function Point({ point: { topic, why, opener }, parent, sound }: { point: Talkin
   const id = `point:${topic}`;
   const lang = opener ? langOf(opener.original, parent.language) : "";
   return (
-    <li className="py-5">
+    <li className="py-6 first:[&_.native]:text-3xl">
       <h3 className="font-sans font-semibold">{topic}</h3>
       <p className="text-soft">{why}</p>
       {opener && (

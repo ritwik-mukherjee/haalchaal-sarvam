@@ -115,14 +115,23 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.close();
   }],
   ["the landing page is accessible on both sizes, and the tour starts and fits the window", async (browser) => {
+    // With motion off nothing waits to be scrolled to, so the check sees the whole page.
     const phone = await open(browser, 360, 780);
+    await phone.emulateMedia({ reducedMotion: "reduce" });
     await phone.goto(`${URL}/tour`, { waitUntil: "networkidle" });
     await audit(phone, "phone-landing");
     await phone.close();
     const page = await open(browser, 1360, 850);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`${URL}/tour`, { waitUntil: "networkidle" });
     await audit(page, "desktop-landing");
-    await page.getByRole("button", { name: "Watch the tour" }).click();
+    await page.getByRole("button", { name: /When I stand up, I feel dizzy/ }).click();
+    await page.getByText("Call Amma now").waitFor();
+    await audit(page, "desktop-landing-urgent");
+    await page.getByRole("button", { name: "Tamil" }).click();
+    await page.getByText("பேசுங்க, கேட்டுட்டு இருக்கோம்").waitFor();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.getByRole("button", { name: "Watch the tour" }).first().click();
     await page.getByTitle("Rohan's dashboard").waitFor();
     await page.getByText("Before anything answers her").waitFor({ timeout: 60_000 });
     assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight)), 0, "the tour runs below the window");

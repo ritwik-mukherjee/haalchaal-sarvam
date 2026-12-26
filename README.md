@@ -4,6 +4,8 @@
 
 Built for the Sarvam Year-End Hackathon, in the **Call Family More** track.
 
+![The landing page. Amma at her window in Pune says in Hindi that everything is fine. Rohan stands at his in London. One gold kolam line joins their phones.](docs/landing.png)
+
 ![The guided tour in Demo Mode. On the left, Amma's phone tells her in Hindi to sit down and shows who to ring. On the right, Rohan's dashboard says "Call Amma now" while she is still talking. The numbers are simulated.](docs/tour.png)
 
 ## The problem

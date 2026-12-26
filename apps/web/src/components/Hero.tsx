@@ -1,14 +1,26 @@
 import type { Dashboard, StoredAlert } from "@haalchaal/server/types";
 import { Check, Phone } from "lucide-react";
 import { Link } from "react-router";
-import { cx, day, tel, time, whenFor } from "../lib/format.ts";
-import { lateNote, weekText } from "../lib/family.ts";
+import { cx, day, INDIA, tel, time, whenFor } from "../lib/format.ts";
+import { lateNote, pronouns, weekText } from "../lib/family.ts";
 import { headline, needsNumbers, type Tone } from "../lib/today.ts";
 import { useFocusOnMount } from "../lib/useFocus.ts";
 import { useNow } from "../lib/useNow.ts";
 import { Excerpt, useAnswer, usePrismSays } from "./AlertCard.tsx";
+import { HomeWindow } from "./HomeWindow.tsx";
 import { Kolam } from "./Kolam.tsx";
 import { Button, buttonClass } from "./ui.tsx";
+
+/** The parent's own window, with the sky as it is there now. On an urgent day it stays, so the alert is still about a person. */
+function Home({ d, urgent = false }: { d: Dashboard; urgent?: boolean }) {
+  const now = useNow();
+  const { they } = pronouns(d.parent.relation);
+  return (
+    <svg viewBox="0 0 340 560" className="pointer-events-none absolute right-6 bottom-0 h-[min(94%,29rem)] w-auto max-xl:hidden" aria-hidden="true">
+      <HomeWindow plain={urgent} place="india" who={they === "he" ? "father" : "mother"} now={now} timeZone={INDIA} label={`${d.parent.city}, ${time(now)}`} />
+    </svg>
+  );
+}
 
 const FRAME = "on-dark relative overflow-hidden rounded-3xl px-6 py-7 text-white sm:px-10 sm:py-10";
 const PILL = "w-full sm:w-auto";
@@ -28,9 +40,9 @@ export function Hero({ d, tone }: { d: Dashboard; tone: Exclude<Tone, "critical"
   const { calledAs } = parent;
   const late = lateNote(useNow(), parent.city);
   return (
-    <section className={cx(FRAME, "bg-forest", tone === "attention" && "border-l-8 border-saffron")}>
-      <Kolam columns={4} rows={5} className="absolute top-1/2 right-8 h-[17rem] -translate-y-1/2 text-white/20 max-xl:hidden" weight={0.13} />
-      <div className="relative xl:max-w-[35rem]">
+    <section className={cx(FRAME, "dusk", tone === "attention" && "border-l-8 border-saffron")}>
+      <Home d={d} />
+      <div className="relative xl:max-w-[calc(100%-18.5rem)]">
         <Clocks d={d} />
         <h1 className="mt-2 text-4xl sm:text-5xl">{headline(d)}</h1>
         <p className="mt-4 text-lg leading-relaxed text-white/90">
@@ -59,18 +71,18 @@ export function CriticalHero({ d, alert, onAnswer }: { d: Dashboard; alert: Stor
   const title = headline(d);
   return (
     <section className={cx(FRAME, "bg-critical")} aria-labelledby="urgent">
-      <Kolam columns={4} rows={5} className="absolute top-1/2 right-8 h-[17rem] -translate-y-1/2 text-white/15 max-xl:hidden" weight={0.13} />
-      <div className="relative xl:max-w-[35rem]">
-        <Clocks d={d} />
-        <h1 id="urgent" className="mt-2 text-5xl sm:text-6xl">{title}</h1>
+      <Home d={d} urgent />
+      <div className="relative xl:max-w-[calc(100%-18.5rem)]">
+        <h1 id="urgent" className="text-5xl sm:text-6xl">{title}</h1>
         {!title.startsWith(alert.title) && <p className="mt-3 text-xl font-semibold">{alert.title}</p>}
         <Excerpt alert={alert} parent={parent} className="mt-5 border-saffron text-xl" />
         <p className="mt-2 text-sm text-white/85">
           Said {whenFor(alert.createdAt, now, parent.city, parent.childTimezone)}.{alert.probability !== null && ` ${prismSays(alert.probability)}.`}{(alert.count ?? 1) > 1 && ` Raised ${alert.count} times.`}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button kind="saffron" large className={PILL} busy={busy} onClick={() => resolve.mutate({ id: alert.id, resolution: "called" })}><Check className="size-5" aria-hidden />I called {calledAs}</Button>
-          {parent.phone && <a href={tel(parent.phone)} className={cx(buttonClass("primary", true), PILL, "!bg-white !text-critical hover:!bg-white/90")}><Phone className="size-5" aria-hidden />Call {calledAs}<span className="font-normal tabular-nums max-sm:hidden">{parent.phone}</span></a>}
+          {/* Ringing comes first. Saying that it was done comes after, and leads only when there is no number to ring. */}
+          {parent.phone && <a href={tel(parent.phone)} className={cx(buttonClass("saffron", true), PILL)}><Phone className="size-5" aria-hidden />Call {calledAs}<span className="font-normal tabular-nums max-sm:hidden">{parent.phone}</span></a>}
+          <Button kind={parent.phone ? "onDark" : "saffron"} large className={PILL} busy={busy} onClick={() => resolve.mutate({ id: alert.id, resolution: "called" })}><Check className="size-5" aria-hidden />I called {calledAs}</Button>
         </div>
         {error && <p role="alert" className="mt-3 font-semibold">{error.message}</p>}
         <p className="mt-6 leading-relaxed">{alert.detail}{needsNumbers(alert) && " From inside India, 108 is an ambulance and 112 is any emergency."}</p>
