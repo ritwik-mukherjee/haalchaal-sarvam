@@ -8,7 +8,7 @@ Built for the Sarvam Year-End Hackathon, in the **Call Family More** track.
 
 ![The guided tour in Demo Mode. On the left, Amma's phone tells her in Hindi to sit down and shows who to ring. On the right, Rohan's dashboard says "Call Amma now" while she is still talking. The numbers are simulated.](docs/tour.png)
 
-**[Watch 15 seconds of a live call](docs/live-call.mp4)**, unedited, on Sarvam's real models. The family is made up: Bulbul speaks Amma's lines, and Saaras has to understand them.
+**[Watch 15 seconds of a live call](https://ritwik-mukherjee.github.io/haalchaal-sarvam/)**, unedited, on Sarvam's real models. The family is made up: Bulbul speaks Amma's lines, and Saaras has to understand them.
 
 ## The problem
 
