@@ -24,6 +24,7 @@ import { Shell } from "./components/Shell.tsx";
 import { buttonClass, ErrorBoundary, PageTitle } from "./components/ui.tsx";
 import "./index.css";
 import { Call } from "./pages/Call.tsx";
+import { CallPage } from "./pages/CallPage.tsx";
 import { Doctor } from "./pages/Doctor.tsx";
 import { Medicines } from "./pages/Medicines.tsx";
 import { Memories } from "./pages/Memories.tsx";
@@ -50,6 +51,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={<Shell />}>
               <Route index element={<Today />} />
               <Route path="call" element={<Call />} />
+              <Route path="calls/:callId" element={<CallPage />} />
               <Route path="medicines" element={<Medicines />} />
               <Route path="memories" element={<Memories />} />
               <Route path="trends" element={<Suspense fallback={<p role="status" className="py-16 text-soft">Loading</p>}><Trends /></Suspense>} />

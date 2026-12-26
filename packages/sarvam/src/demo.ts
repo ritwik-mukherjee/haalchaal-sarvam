@@ -1,5 +1,7 @@
 import { nextIntent } from "./demo-converse.ts";
 import { estimateReplyRisk } from "./demo-reply-check.ts";
+import { careLine, careLineToEnglish } from "./care-lines.ts";
+import { asksTheDay, careSummary, readDanger, readExtraDose, readMistreatment, withCare } from "./demo-care.ts";
 import { readScam, withScam } from "./demo-scam.ts";
 import { chooseIntent, estimateFacts, estimateTriage } from "./demo-understanding.ts";
 import { SarvamCallError } from "./errors.ts";
@@ -53,6 +55,13 @@ function scriptedEnglish(text: string): string | undefined {
 const scamFacts = (text: string, facts: Facts): Facts => (readScam(text) !== "now" ? facts
   : { ...facts, highlight: true, summary: [facts.summary, "Someone may be pressing for money, an OTP or bank details. Please call."].filter(Boolean).join(" ") });
 
+/** The same for too much medicine, mistreatment and danger. What it says replaces a cheerful line about tablets or a meal. */
+function careFacts(text: string, facts: Facts, medicines: ExtractInput["medicines"]): Facts {
+  const summary = careSummary(text, { medicines });
+  if (!summary) return facts;
+  return { ...facts, highlight: true, mood: Math.min(facts.mood ?? 2.4, 2.4), moodLabel: "Worrying", summary, medicines: (facts.medicines ?? []).map((m) => (readExtraDose(text, { medicines }) === "now" ? { ...m, note: "May have been taken more than once" } : m)) };
+}
+
 /** Runs without a key and without any network calls. Every result is marked as simulated. */
 export class DemoSarvamClient implements SarvamClient {
   readonly mode = "demo" as const;
@@ -84,7 +93,16 @@ export class DemoSarvamClient implements SarvamClient {
   }
 
   private prepared(input: ConverseInput, last: string): string {
-    if (readScam(last) === "now" && chooseIntent(last, input.context) !== "urgent") return scamLine(input.language, input.names);
+    if (chooseIntent(last, input.context) !== "urgent") {
+      const say = (kind: Parameters<typeof careLine>[0]) => careLine(kind, input.language, input.names, indiaWeekday(this.now()));
+      if (readScam(last) === "now") return scamLine(input.language, input.names);
+      if (readExtraDose(last, input.context) === "now") return say("extraDose");
+      if (readMistreatment(last) === "now") return say("mistreated");
+      if (readDanger(last)) return say("safe");
+      if (asksTheDay(last)) return say("today");
+      // Two tablets may be one too many, so it is not called good news.
+      if (readExtraDose(last, input.context) === "maybe") return renderReply(input.language, "more", input.names);
+    }
     return renderReply(input.language, nextIntent(input.turns, (i) => renderReply(input.language, i, input.names), input.context), input.names);
   }
 
@@ -95,7 +113,9 @@ export class DemoSarvamClient implements SarvamClient {
   triage({ state }: TriageInput) {
     const { importantDueNow, importantLater, other } = state.medicines;
     const medicines = [...[...importantDueNow, ...importantLater].map((m) => ({ ...m, critical: true })), ...other.map((m) => ({ ...m, critical: false }))];
-    const judge = (text: string) => scripted.get(text)?.triage ?? withScam(text, estimateTriage(text, { medicines, hour: state.now.hour }));
+    // The scripted lines were numbered before the last three questions existed, and none of them is about a danger of that kind.
+    const script = (text: string): Triage | undefined => { const line = scripted.get(text); return line && { scamPressure: 0.02, extraDose: 0.02, mistreatment: 0.02, ...line.triage }; };
+    const judge = (text: string) => script(text) ?? withCare(text, withScam(text, estimateTriage(text, { medicines, hour: state.now.hour })), { medicines, hour: state.now.hour });
     let triage = judge(state.latestParentLine ?? "");
     if (state.latestParentLine === undefined) {
       // Post-call review: judge the whole conversation by its most urgent moment.
@@ -110,7 +130,7 @@ export class DemoSarvamClient implements SarvamClient {
 
   extract(input: ExtractInput) {
     const lines = input.turns.filter((t) => t.role === "parent").map((t) => ({
-      text: t.text, facts: (scripted.get(t.text)?.facts ?? scamFacts(t.text, estimateFacts(t.text, input.medicines, input.at.hour))) as Facts,
+      text: t.text, facts: (scripted.get(t.text)?.facts ?? scamFacts(t.text, careFacts(t.text, estimateFacts(t.text, input.medicines, input.at.hour), input.medicines))) as Facts,
     }));
     const facts = lines.map((l) => l.facts);
     const moodScore = mean(facts.flatMap((f) => f.mood ?? []));
@@ -151,7 +171,7 @@ export class DemoSarvamClient implements SarvamClient {
   }
 
   translate(input: TranslateInput) {
-    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) ?? scamLineToEnglish(input.text) : presetSpoken(input.text, input.target);
+    const text = input.target === "en-IN" ? scriptedEnglish(input.text) ?? replyToEnglish(input.text) ?? scamLineToEnglish(input.text) ?? careLineToEnglish(input.text) : presetSpoken(input.text, input.target);
     const wide = !MAYURA_CODES.has(input.target);
     return this.result(wide ? MODELS.translateWide : MODELS.translate, wide ? "Sarvam Translate" : "Mayura", "/translate", { text, target: input.target });
   }

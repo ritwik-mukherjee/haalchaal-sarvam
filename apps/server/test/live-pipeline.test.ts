@@ -24,7 +24,7 @@ it("runs a live scenario through every model, in the right order", async () => {
         case "/translate": return { request_id: "r", translated_text: "English text", source_language_code: "hi-IN" };
         case "/v2/systemone": if (body.questions.medical_advice) return { model: "sarvam-prism", usage: {}, answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { type: "noul", noul: 0.02 }])) };
           return { model: "sarvam-prism", usage: { input_tokens: 1, output_tokens: 0 }, answers: {
-          medical_emergency: { type: "noul", noul: 0.88 }, missed_critical_medicine: { type: "noul", noul: 0.1 }, money_or_otp_pressure: { type: "noul", noul: 0.02 },
+          medical_emergency: { type: "noul", noul: 0.88 }, missed_critical_medicine: { type: "noul", noul: 0.1 }, money_or_otp_pressure: { type: "noul", noul: 0.02 }, extra_dose: { type: "noul", noul: 0.02 }, mistreatment: { type: "noul", noul: 0.02 },
           emotional_distress: { type: "score", score: 0, confidence: 1, legend: {}, probabilities: { "0": 0.9, "1": 0.08, "2": 0.02 } },
           memory_confusion_flag: { type: "score", score: 0, confidence: 1, legend: {}, probabilities: { "0": 0.9, "1": 0.08, "2": 0.02 } },
           child_alert_urgency: { type: "choice", choice: "call_immediately", confidence: 1, probabilities: { none: 0.01, daily_digest: 0.04, notify_soon: 0.05, call_immediately: 0.9 } },

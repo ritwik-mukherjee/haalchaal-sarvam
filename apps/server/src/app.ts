@@ -11,14 +11,14 @@ import { randomUUID } from "node:crypto";
 import { ABANDONED_AFTER_MS, CallService, describeSarvamFailure, familyName, findMedicine, type Log, SILENT, type TurnInput } from "./calls.ts";
 import { ROOT } from "./config.ts";
 import type { Db } from "./db.ts";
-import { familySummary, MOOD_DAYS } from "./family.ts";
+import { asFamilyReads, familySummary, MOOD_DAYS } from "./family.ts";
 import { HttpError } from "./http-error.ts";
 import { THRESHOLDS } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
 import { addDays, istDate } from "./time.ts";
 import { drift } from "./trend.ts";
-import type { AlertEvent, Dashboard, DoctorData, FamilyCalls, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
+import type { AlertEvent, CallPage, Dashboard, DoctorData, FamilyCalls, LiveCall, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
 
 const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
 /** The names this computer answers to. The server also listens on 127.0.0.1 only (main.ts). */
@@ -166,7 +166,7 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
 
   app.get("/status", (c) => c.json({
     mode: sarvam.mode,
-    thresholds: { emergency: THRESHOLDS.emergency, missedMedicine: THRESHOLDS.missedMedicine, scam: THRESHOLDS.scam, replyBlocked: THRESHOLDS.replyBlocked },
+    thresholds: { emergency: THRESHOLDS.emergency, missedMedicine: THRESHOLDS.missedMedicine, scam: THRESHOLDS.scam, extraDose: THRESHOLDS.extraDose, mistreatment: THRESHOLDS.mistreatment, replyBlocked: THRESHOLDS.replyBlocked },
     models: [
       { id: MODELS.speechToText, product: "Saaras v4", role: "Hears the parent" },
       { id: MODELS.triage, product: "Sarvam Prism", role: "Judges risk on every turn" },
@@ -284,10 +284,17 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const input = await body(c, z.object({ parentId: z.string(), scenarioId: z.string().nullish() }));
     return c.json(await calls.start(input.parentId, input.scenarioId ?? null), 201);
   });
-  app.get("/parents/:id/live", (c) => c.json(repo.liveCall(repo.parent(c.req.param("id")).id, new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString())));
+  app.get("/parents/:id/live", (c) => {
+    const { id, calledAs } = repo.parent(c.req.param("id"));
+    const { call } = repo.liveCall(id, new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString());
+    return c.json({ call: call && { ...call, turns: asFamilyReads(call.turns, calledAs) } } satisfies LiveCall);
+  });
   app.get("/calls/:id", (c) => {
     const id = c.req.param("id");
-    return c.json({ call: repo.record(id), turns: repo.turns(id) });
+    const { status, parentId } = repo.call(id);
+    if (status === "active") throw new HttpError(409, "This call is still going on. It can be read once it has ended.");
+    const { calledAs } = repo.parent(parentId);
+    return c.json({ call: repo.record(id), turns: asFamilyReads(repo.turns(id), calledAs), alerts: repo.callAlerts(id) } satisfies CallPage);
   });
   app.post("/calls/:id/turns", async (c) => {
     if (!c.req.header("content-type")?.startsWith("multipart/form-data")) return c.json(await calls.takeTurn(c.req.param("id"), await body(c, turnBody)));

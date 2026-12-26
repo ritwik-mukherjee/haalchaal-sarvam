@@ -101,6 +101,10 @@ export interface Triage {
   childAlertUrgency: Record<AlertUrgency, number>;
   /** Someone is pressing them for money, an OTP or bank details. Missing on calls saved by older versions. */
   scamPressure?: number;
+  /** They may have taken more medicine than they should: a dose twice, or extra tablets. Missing as above. */
+  extraDose?: number;
+  /** Someone near them is hurting, threatening or neglecting them. Missing as above. */
+  mistreatment?: number;
 }
 
 /** What Prism is shown to judge a reply before it is spoken. */

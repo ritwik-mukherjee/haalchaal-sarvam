@@ -13,6 +13,7 @@ const QUIET = {
 const topUrgency = (t: Triage) => (Object.entries(t.childAlertUrgency) as [keyof typeof QUIET, number][]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 const FILL = { critical: "bg-critical", warning: "bg-terracotta" } as const;
 const TURNS = 8;
+const RARE: Risk["id"][] = ["scam", "extraDose", "mistreatment"];
 
 type Past = (number | null)[];
 /** One bar for each thing the parent has said, against the alert line. */
@@ -103,6 +104,9 @@ export function PrismPanel({ triage, history, simulated, missing, final, thresho
 }) {
   const rows = triage ? risks(triage, thresholds) : [];
   const loud = triage && !missing ? loudest(rows, triage.childAlertUrgency.call_immediately) : null;
+  // Dangers that are rare by nature get a bar only when they rise. Until then one line says they were checked.
+  const rest = rows.filter((r) => r.id !== loud?.id);
+  const quiet = rest.filter((r) => RARE.includes(r.id) && !r.over && r.value < 0.3), full = rest.filter((r) => !quiet.includes(r));
   const pasts = history.map((h) => (h.triage ? risks(h.triage, thresholds) : null));
   const past = (id: Risk["id"]): Past => pasts.map((p) => (p ? p.find((r) => r.id === id)?.value ?? null : null));
   // After the call, the words shown are the ones that scored highest on this risk.
@@ -122,14 +126,17 @@ export function PrismPanel({ triage, history, simulated, missing, final, thresho
                 : <p className="rounded-xl bg-forest-wash px-4 py-2.5 font-semibold">{QUIET[topUrgency(triage)]}</p>}
           </div>
           <ul className={cx("mt-4 flex flex-1 flex-col justify-between gap-2.5", missing && "grayscale")}>
-            {rows.filter((r) => r.id !== loud?.id).map((r) => <Row key={r.id} risk={r} past={past(r.id)} />)}
+            {full.map((r) => <Row key={r.id} risk={r} past={past(r.id)} />)}
           </ul>
+          {quiet.length > 0 && (
+            <p className="mt-3 border-t border-line pt-2 text-sm text-soft">Also checked: {quiet.map((r, i) => <span key={r.id} className="tabular-nums">{i > 0 && ", "}{r.label.toLowerCase().replace("otp", "OTP")} <span className="font-semibold text-ink">{percent(r.value)}</span></span>)}</p>
+          )}
         </>
       ) : !missing && (
         <div className="mt-3 text-soft">
           <p>After each thing the parent says, Prism answers these questions with a probability for every option.</p>
           <ul className="mt-3 divide-y divide-line border-y border-line text-ink">
-            {["Is this a medical emergency?", "Was an important medicine missed?", "Are they upset or lonely?", "Is their memory slipping?", "Is someone pressing them for money?", "How soon should the family hear?"].map((q) => <li key={q} className="py-2">{q}</li>)}
+            {["Is this a medical emergency?", "Was an important medicine missed?", "Are they upset or lonely?", "Is their memory slipping?", "Is someone pressing them for money?", "Did they take too much medicine?", "Is someone hurting them?", "How soon should the family hear?"].map((q) => <li key={q} className="py-2">{q}</li>)}
           </ul>
         </div>
       )}

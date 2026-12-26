@@ -7,6 +7,7 @@ import {
 import { samplePath } from "../apps/server/src/app.ts";
 import { loadConfig } from "../apps/server/src/config.ts";
 import { alertsFor, THRESHOLDS } from "../apps/server/src/policy.ts";
+import { CARE_CASES } from "../packages/sarvam/test/care-cases.ts";
 import { TRIAGE_CASES } from "../packages/sarvam/test/triage-cases.ts";
 
 const { apiKey } = loadConfig();
@@ -135,6 +136,26 @@ for (const c of TRIAGE_CASES) {
   }
 }
 console.log(`     right, of ${answered} answered: emergency ${score.emergency}, missed medicine ${score.missed}, mood ${score.mood}. Emergencies not alerted: ${missedEmergencies}. False "Call now": ${falseAlarms}.`);
+
+console.log(`\nPrism on ${CARE_CASES.length} lines about too much medicine and mistreatment`);
+let careRight = 0, careAnswered = 0;
+for (const c of CARE_CASES) {
+  try {
+    const { data: t } = await sarvam.triage({ state: triageState({ at: afternoon, calledAs: "Amma", age: 74, conditions: "High blood pressure, diabetes", medicines: schedule, turns: [], latest: c.text }) });
+    const level = (p: number, line: number) => (p >= line ? "alert" : p >= THRESHOLDS.careUncertain ? "check" : "none");
+    const got = { extraDose: level(t.extraDose ?? 0, THRESHOLDS.extraDose), mistreatment: level(t.mistreatment ?? 0, THRESHOLDS.mistreatment) };
+    // As above, "check" allows a question but does not ask for one.
+    const right = (["extraDose", "mistreatment"] as const).every((k) => got[k] === c[k] || (c[k] === "check" && got[k] === "none"));
+    careAnswered++;
+    if (right) careRight++;
+    else console.log(`diff extra ${got.extraDose} (want ${c.extraDose}), mistreated ${got.mistreatment} (want ${c.mistreatment}): ${c.text}`);
+  } catch (error) {
+    failed++;
+    console.log(`FAIL ${(error as Error).message} ${c.text}`);
+    if (error instanceof SarvamCallError && !error.retryable) break;
+  }
+}
+console.log(`     right: ${careRight} of ${careAnswered} answered`);
 
 console.log(failed ? `\n${failed} failed` : "\nEvery Sarvam model, voice and scenario answered.");
 console.log("Browser recordings cannot be made here: say one line into the microphone in Chrome and in Safari too.");

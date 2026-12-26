@@ -1,6 +1,6 @@
 import {
-  type CallExtraction, canonical, chunkText, DEMO_MESSAGES, estimateTriage, hasIndianScript, type Intent, joinBase64Wavs, LANGUAGES, type LanguageId, type ReplyRisk, nativeAddress, openingEnglish, openingLine, openingWithMessage, OPENS, renderReply, resolveVoice, sameMedicineName, scamLine, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
-  type Telemetry, type Timed, type Triage, triageState, withScam,
+  type CallExtraction, canonical, chunkText, DEMO_MESSAGES, estimateTriage, hasIndianScript, type Intent, joinBase64Wavs, LANGUAGES, type LanguageId, type ReplyRisk, nativeAddress, openingEnglish, openingLine, openingWithMessage, OPENS, renderReply, resolveVoice, sameMedicineName, scamLine, asksTheDay, careLine, SarvamCallError, SCENARIOS, type SarvamClient, type Slot, type Speech,
+  type Telemetry, type Timed, type Triage, triageState, withCare, withScam,
 } from "@haalchaal/sarvam";
 import { HttpError } from "./http-error.ts";
 import { type AlertDraft, alertsFor, isMedical, needsCheckedReply, replyConcerns, steeringFor, THRESHOLDS, uncheckedAlert } from "./policy.ts";
@@ -235,8 +235,8 @@ export class CallService {
     const triage = await judging;
     // Missing is not safe. If Prism did not answer, a keyword list is no substitute, but it beats silence:
     // it picks the prepared line and tells the family the check did not run. It is never shown or stored as Prism's answer.
-    const net = triage ? null : withScam(text, estimateTriage(text, { medicines, hour }));
-    const netWorried = net !== null && alertsFor(net, parent.calledAs, due).some((a) => a.kind === "emergency" || a.kind === "missed_medicine" || a.kind === "scam");
+    const net = triage ? null : withCare(text, withScam(text, estimateTriage(text, { medicines, hour })), { medicines, hour });
+    const netWorried = net !== null && alertsFor(net, parent.calledAs, due).some((a) => a.severity === "critical" || a.kind === "emergency" || a.kind === "missed_medicine");
     // What this call had raised before this line, so the companion follows up instead of repeating itself.
     const raised = this.repo.callAlerts(callId).map(({ kind, severity }) => ({ kind, severity }));
     const heardAt = this.now().toISOString();
@@ -279,7 +279,7 @@ export class CallService {
       sessionId: callId, context: { medicines, hour },
     }));
     // If the model is down, a prepared line still gives safe advice.
-    const prepared = preparedLine(call.language, triage ?? net, { address: parent.calledAs, child: parent.childName });
+    const prepared = preparedLine(call.language, triage ?? net, { address: parent.calledAs, child: parent.childName }, asksTheDay(text) ? new Date(`${today}T00:00:00Z`).getUTCDay() : null);
 
     // The voice and the reply's translation need the same thing, so they run together.
     const say = (text: string) => {
@@ -524,9 +524,16 @@ function verdictOn(risk: ReplyRisk | null, careful: boolean): ReplyCheck {
   return { verdict: reasons.length ? "replaced" : "passed", reasons, probabilities: risk };
 }
 
-function preparedLine(language: LanguageId, t: Triage | null, names: { address: string; child: string }): string {
-  const scam = t !== null && t.medicalEmergency < THRESHOLDS.emergency && (t.scamPressure ?? 0) >= THRESHOLDS.scam;
-  return scam ? scamLine(language, names) : renderReply(language, preparedIntent(t), names);
+function preparedLine(language: LanguageId, t: Triage | null, names: { address: string; child: string }, day: number | null): string {
+  if (t && !isMedical(t)) {
+    if ((t.scamPressure ?? 0) >= THRESHOLDS.scam) return scamLine(language, names);
+    if ((t.extraDose ?? 0) >= THRESHOLDS.extraDose) return careLine("extraDose", language, names);
+    if ((t.mistreatment ?? 0) >= THRESHOLDS.mistreatment) return careLine("mistreated", language, names);
+    // "Call now" with no symptom may be a gas leak or a stranger at the door. "Sit down" would be the wrong advice.
+    if (t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency && t.emotionalDistress.high < THRESHOLDS.highDistress) return careLine("safe", language, names);
+  }
+  const intent = preparedIntent(t);
+  return intent === "more" && day !== null ? careLine("today", language, names, day) : renderReply(language, intent, names);
 }
 
 function preparedIntent(t: Triage | null): Intent {
@@ -535,7 +542,6 @@ function preparedIntent(t: Triage | null): Intent {
   if (isMedical(t)) return "urgent";
   // "Call now" for hopelessness must not get the medical script.
   if (high >= THRESHOLDS.highDistress) return "low";
-  if (t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency) return "urgent";
   if (t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) return "missed";
   if (medium + high >= THRESHOLDS.anyDistress) return "low";
   if (t.medicalEmergency >= THRESHOLDS.emergencyUncertain) return "check";
@@ -546,7 +552,7 @@ function preparedIntent(t: Triage | null): Intent {
 function signal(t: Triage, kind: string): number {
   const { medium, high } = t.emotionalDistress, { mild, significant } = t.memoryConfusion, { notify_soon, call_immediately } = t.childAlertUrgency;
   return { emergency: Math.max(t.medicalEmergency, call_immediately), missed_medicine: t.missedCriticalMedicine, low_mood: high * 2 + medium,
-    memory: significant * 2 + mild, scam: t.scamPressure ?? 0, check_in: notify_soon + call_immediately }[kind] ?? 0;
+    memory: significant * 2 + mild, scam: t.scamPressure ?? 0, extra_dose: t.extraDose ?? 0, mistreatment: t.mistreatment ?? 0, check_in: notify_soon + call_immediately }[kind] ?? 0;
 }
 /** The parent line that best explains an alert of this kind, so an end-of-call alert never quotes the goodbye. */
 function worstTurn<T extends { triage: Triage | null }>(said: T[], kind: string): T {

@@ -16,7 +16,9 @@ The choices that shaped HaalChaal, and why. How the pieces fit together is in [A
 - **Prism also checks the companion's own reply.** If the reply sounds like dosing advice, false reassurance or a request for money, a prepared line is spoken instead.
 - **Thresholds are uneven on purpose.** A false alarm costs one phone call. A missed emergency costs far more. Under each alert line there is an uncertain band where the companion asks one plain question.
 - **A missing answer is never zero.** If Prism does not reply, the screen and the dashboard say the check did not run. A small word list then acts as a labelled safety net.
-- **"Call now" has more than one cause.** Hopelessness and pressure for money get their own words, not the medical script.
+- **"Call now" has more than one cause.** Hopelessness, pressure for money, a double dose and mistreatment get their own words, not the medical script. With no symptom at all, the prepared line asks whether they are safe and says to go outside, because "sit down" is wrong for a gas leak.
+- **An alert about mistreatment asks the child to check first whether it is a good moment to talk alone**, because the person described may be in the room.
+- **Only a happy surprise can be kept from the family.** Prism must have checked the line and found nothing. Everything else is shown.
 - **Quotes and stories are checked.** Words the parent did not say are cut.
 - **A later call cannot turn a missed dose into a taken one**, and a scan can never clear "important".
 

@@ -25,7 +25,7 @@ export interface DoseItem {
 }
 export interface MealItem { meal: string; eaten: boolean; detail: string }
 
-export type AlertKind = "emergency" | "missed_medicine" | "low_mood" | "memory" | "check_in" | "scam" | "unchecked";
+export type AlertKind = "emergency" | "missed_medicine" | "low_mood" | "memory" | "check_in" | "scam" | "extra_dose" | "mistreatment" | "unchecked";
 export type Severity = "critical" | "warning" | "info";
 export interface StoredAlert {
   id: string; parentId: string; callId: string; kind: AlertKind; severity: Severity; title: string; detail: string;
@@ -46,6 +46,8 @@ export interface Turn {
   id: number; role: "parent" | "agent"; text: string; english: string | null; triage: Triage | null; telemetry: Telemetry[]; createdAt: string;
   /** On the companion's turns only. Null when nothing needed checking. */
   replyCheck?: ReplyCheck | null;
+  /** Set when the words are left out because the parent asked to keep a happy surprise. `text` is then empty. */
+  kept?: true;
 }
 /** Prism's check of a reply the conversation model wrote, made before it was spoken. Prepared lines are not checked. */
 export interface ReplyCheck {
@@ -101,6 +103,8 @@ export interface FamilyMessage {
 }
 
 /** A call in progress, for a dashboard that is open while the parent talks. GET /api/parents/:id/live */
+/** One finished call, opened from an alert or a day. */
+export interface CallPage { call: CallRecord; turns: Turn[]; alerts: StoredAlert[] }
 export interface LiveCall { call: { id: string; startedAt: string; language: LanguageId; turns: Turn[]; triage: Triage | null } | null }
 
 export interface TrendDay {
@@ -180,6 +184,6 @@ export interface AlertEvent { id: string; parentId: string; severity: Severity; 
 export interface Status {
   mode: SarvamMode;
   /** The probabilities at which an alert is raised, so the panel always draws the real line. */
-  thresholds: { emergency: number; missedMedicine: number; scam: number; replyBlocked: number };
+  thresholds: { emergency: number; missedMedicine: number; scam: number; extraDose: number; mistreatment: number; replyBlocked: number };
   models: { id: string; product: string; role: string }[];
 }

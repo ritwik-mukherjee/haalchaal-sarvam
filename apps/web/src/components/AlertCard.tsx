@@ -2,6 +2,7 @@ import type { Parent, StoredAlert } from "@haalchaal/server/types";
 import { useMutation } from "@tanstack/react-query";
 import { Check, HeartPulse, Info, Phone, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { api, refreshAll, useStatus } from "../api.ts";
 import { cx, dayOf, percent, tel, whenFor } from "../lib/format.ts";
 import { langOf } from "../lib/script.ts";
@@ -63,6 +64,7 @@ export function AlertCard({ alert: given, parent, compact = false, onAnswer }: {
       <h3 className="mt-3 text-xl">{alert.title}</h3>
       <p className="mt-1">{alert.detail}</p>
       <Excerpt alert={alert} parent={parent} className="mt-3 border-ink/25" />
+      {!compact && <Link to={`/calls/${alert.callId}`} aria-label={`Read the whole call: ${alert.title}`} className={cx(buttonClass("quiet"), "mt-2")}>Read the whole call</Link>}
       {!done && alert.severity === "critical" && (
         <>
           {parent.contacts.length > 0 && (

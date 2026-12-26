@@ -30,7 +30,8 @@ export function LiveStrip({ parent }: { parent: Parent }) {
       {line && (
         <div key={line.id} className="rise mt-3">
           <p className="text-sm text-soft">{line.role === "parent" ? parent.calledAs : "The companion"}</p>
-          <p><Native lang={langOf(line.text, call.language)} className="font-display text-2xl">{line.text}</Native></p>
+          {line.kept ? <p className="font-display text-2xl">A surprise, so it is left out here.</p>
+            : <p><Native lang={langOf(line.text, call.language)} className="font-display text-2xl">{line.text}</Native></p>}
           {line.english && <p className="text-soft">{line.english}</p>}
         </div>
       )}

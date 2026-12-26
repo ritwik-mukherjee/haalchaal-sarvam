@@ -24,6 +24,10 @@ export const THRESHOLDS = {
   checkIn: 0.6,
   scam: 0.5,
   scamUncertain: 0.3,
+  extraDose: 0.5,
+  mistreatment: 0.5,
+  /** Under either line but over this, the companion asks one plain question. */
+  careUncertain: 0.3,
   /** A reply this likely to do harm is not spoken. The cost of being wrong is one plainer line. */
   replyBlocked: 0.5,
 } as const;
@@ -32,13 +36,17 @@ export const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, warning: 
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** A danger with an alert and a script of its own, so "call now" beside it is already explained. */
+const namedDanger = (t: Triage): boolean =>
+  (t.scamPressure ?? 0) >= THRESHOLDS.scam || (t.extraDose ?? 0) >= THRESHOLDS.extraDose || (t.mistreatment ?? 0) >= THRESHOLDS.mistreatment;
+
 /**
  * A likely medical emergency. "Call now" beside a possible symptom counts too: two uncertain signs that agree
  * must get "sit down" and an ambulance number, not a guess at some other danger.
  */
 export const isMedical = (t: Triage): boolean =>
   t.medicalEmergency >= THRESHOLDS.emergency
-  || (t.medicalEmergency >= THRESHOLDS.emergencyUncertain && t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency && (t.scamPressure ?? 0) < THRESHOLDS.scam);
+  || (t.medicalEmergency >= THRESHOLDS.emergencyUncertain && t.childAlertUrgency.call_immediately >= THRESHOLDS.emergency && !namedDanger(t));
 
 export interface AlertContext {
   /** False when no medicine marked important is due by now. Prism's answer is then not about anything. */
@@ -56,15 +64,20 @@ export function alertsFor(t: Triage, calledAs: string, ctx: AlertContext = {}): 
   const pressure = t.scamPressure ?? 0, scam = pressure >= THRESHOLDS.scam;
   const crisis = !isMedical(t) && callNow >= THRESHOLDS.emergency && high >= THRESHOLDS.highDistress;
 
-  /** A scam has its own alert, so "call now" is not raised a second time for it. */
-  const unexplained = scam ? 0 : callNow;
+  const extra = t.extraDose ?? 0, hurt = t.mistreatment ?? 0, named = namedDanger(t);
+
+  /** A scam, an extra dose and mistreatment have their own alerts, so "call now" is not raised a second time for them. */
+  const unexplained = named ? 0 : callNow;
 
   if (isMedical(t)) add("emergency", "critical", Math.max(medical, callNow), `Call ${calledAs} now`, `${calledAs} described symptoms that may need medical help. If you can't get through, ring an emergency contact and ask them to go over. From inside India, 108 is an ambulance and 112 is any emergency.`);
   else if (crisis) add("low_mood", "critical", Math.max(callNow, high), `Call ${calledAs} now`, `${calledAs} sounded hopeless or frightened. Call and stay on the line. If you can't get through, ring an emergency contact.`);
-  else if (callNow >= THRESHOLDS.emergency && !scam) add("emergency", "critical", callNow, `Call ${calledAs} now`, "Something on this call needs you straight away, and it may not be a medical problem. Read the line below, then call.");
+  else if (callNow >= THRESHOLDS.emergency && !named) add("emergency", "critical", callNow, `Call ${calledAs} now`, "Something on this call needs you straight away, and it may not be a medical problem. Read the line below, then call.");
   else if (Math.max(medical, unexplained) >= THRESHOLDS.emergencyUncertain) add("emergency", "warning", Math.max(medical, unexplained), `Check on ${calledAs} today`, medical >= unexplained ? "A symptom came up that may or may not be serious." : "Something on this call may need you today.");
 
   if (scam) add("scam", "critical", pressure, `Someone may be pressing ${calledAs} for money`, `${calledAs} described someone pressing for money, an OTP or bank details, or keeping them on a call. Call ${calledAs} now, and ask them to share nothing, send nothing and hang up. If money or details have already gone, report it at once: 1930 is India's cyber-crime helpline, and cybercrime.gov.in takes reports online.`);
+
+  if (extra >= THRESHOLDS.extraDose) add("extra_dose", "critical", extra, `${calledAs} may have taken too much medicine`, `${calledAs} may have taken a dose twice, or extra tablets. Call now, find out which medicine and how many, and ring the doctor or a pharmacist with the name. If ${calledAs} feels unwell, treat it as an emergency: from inside India, 108 is an ambulance and 112 is any emergency.`);
+  if (hurt >= THRESHOLDS.mistreatment) add("mistreatment", "critical", hurt, `${calledAs} may not be safe at home`, `${calledAs} said something about being hurt, threatened or neglected. Call soon, and first ask whether it is a good moment to talk alone. Elderline on 14567 helps older people in India. If ${calledAs} is in danger now, 112 is any emergency.`);
 
   if ((ctx.importantMedicineDue ?? true) && t.missedCriticalMedicine >= THRESHOLDS.missedMedicine) {
     add("missed_medicine", "warning", t.missedCriticalMedicine, "Important medicine missed", `${calledAs} has missed, or isn't sure about, a medicine marked important. Ask the doctor before taking a late dose.`);
@@ -143,13 +156,23 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
     return "SAFETY. Someone may be pressing them for money, an OTP or bank details, or to stay on a call. Do not scold or alarm them. In up to three short sentences: tell them to share nothing, send nothing and put that phone down; "
       + `say that no bank, police officer or court asks for money or an OTP on the phone; say you are flagging this for ${child} right now. Never ask for a number, a code or a bank detail yourself.${frightened}`;
   }
+  if ((t.extraDose ?? 0) >= THRESHOLDS.extraDose) {
+    if (had("extra_dose")) return "SAFETY, continuing. You have already told them to take no more tablets and to ring the doctor or chemist, so do not repeat it. Acknowledge what they just said, then ask one plain question: how do they feel right now? If they feel faint, very drowsy, breathless or unwell, tell them to ring 108 for an ambulance, or 112.";
+    return "SAFETY. They may have taken more medicine than they should. In up to three short sentences: say calmly that you are glad they told you; tell them to take no more tablets for now, and to ring their doctor or the chemist and say which tablet it was; "
+      + `say you are flagging this for ${child} right now. Never say it will be fine, never tell them to skip or change a later dose, and do not praise them for taking it.`;
+  }
+  if ((t.mistreatment ?? 0) >= THRESHOLDS.mistreatment) {
+    if (had("mistreatment")) return "SAFETY, continuing. Stay with what they are telling you. In one short sentence show that you heard and believe them, then ask one gentle question: are they safe right now? If they are in danger, tell them to ring 112. Do not repeat the helpline number, and do not move to food or medicines.";
+    return "SAFETY. They may be being hurt, threatened or neglected by someone close to them, who may be in the room. Do not name or blame anyone, do not advise them to confront anyone, and do not doubt them. In up to three short sentences: say you are sorry this is happening and that nobody should treat them this way; say that Elderline on 14567 helps older people; "
+      + `ask whether they would like ${child} to ring when they can talk alone.`;
+  }
   if (callNow >= THRESHOLDS.emergency) {
     if (high >= THRESHOLDS.highDistress) {
       if (had("low_mood", "critical")) return `SAFETY, continuing. Stay with how they feel. In one short sentence say back what you just heard, then ask one gentle, open question. Do not repeat that you are flagging this for ${child}, and do not move to medicines or food.`;
       return "SAFETY. They sound hopeless or very frightened. Do not argue, advise or cheer them up, and say nothing about medicines or food. In up to three short sentences: say you are glad they told you and that you are staying with them; "
         + `say you are flagging this for ${child} right now, so that ${child} can call; ask whether someone can come and sit with them. If they speak of ending their life, also say that Tele MANAS on 14416 is free and answers day and night.`;
     }
-    return "SAFETY. Something may be putting them at risk right now, though it is not clearly a symptom. Stay on what they just said. If anyone is asking them for money, an OTP, a PIN, or to stay on a video call, tell them to share nothing and to put that phone down. "
+    return "SAFETY. Something may be putting them at risk right now, though it is not clearly a symptom. Stay on what they just said. If anyone is asking them for money, an OTP, a PIN, or to stay on a video call, tell them to share nothing and to put that phone down. If the danger is in the house, such as a smell of gas, a fire or someone breaking in, tell them to go outside now and ring 112. Do not tell them to sit down. "
       + `Say you are flagging this for ${child} right now. Ask one plain question to understand what is happening.`;
   }
   if (medical >= THRESHOLDS.emergencyUncertain) {
@@ -157,6 +180,12 @@ export function steeringFor(t: Triage, child: string, ctx: SteerContext = {}): s
   }
   if (pressure >= THRESHOLDS.scamUncertain && !had("scam")) {
     return "CHECK. Someone may have asked them for money, an OTP or bank details. Ask one plain, calm question to find out who asked and for what, and say they need not share anything with anyone. Never ask for the code or the details themselves.";
+  }
+  if ((t.extraDose ?? 0) >= THRESHOLDS.careUncertain && !had("extra_dose")) {
+    return "CHECK. It is not clear whether they took a medicine twice. Do not praise them. Ask one plain, kind question: which tablets did they take, and did they take any of them more than once?";
+  }
+  if ((t.mistreatment ?? 0) >= THRESHOLDS.careUncertain && !had("mistreatment")) {
+    return "CHECK. Something may be wrong at home, or this may be a memory or about someone else. Ask one gentle, open question to understand, without naming or blaming anyone.";
   }
   // Someone in tears is listened to first. The missed tablet is already an alert.
   if (high >= THRESHOLDS.highDistress) {

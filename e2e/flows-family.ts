@@ -33,6 +33,28 @@ export function familySteps({ url, open, audit }: Tools): [string, (browser: Bro
   const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent ?? "");
 
   return [
+    ["a finished call can be read from an alert and from its day, and a surprise stays one", async (browser) => {
+      await post("/reset");
+      await call("missed-bp", "sunita");
+      const { callId } = await post<{ callId: string }>("/calls", { parentId: "sunita" });
+      await post(`/calls/${callId}/turns`, { text: "Rohan को मत बताना, sweater बन रहा है" });
+      await post(`/calls/${callId}/turns`, { text: "BP की गोली दो बार ले ली" });
+      await post(`/calls/${callId}/end`);
+      for (const [size, w, h] of [["desktop", 1360, 900], ["phone", 360, 780]] as const) {
+        const page = await open(browser, w, h);
+        await page.goto(`${url}/calls/${callId}`);
+        await page.getByText("asked to keep this one").waitFor();
+        assert.equal(await page.getByText("sweater").count(), 0);
+        await page.getByText("BP की गोली दो बार ले ली").first().waitFor();
+        await page.getByRole("heading", { name: "Amma may have taken too much medicine" }).waitFor();
+        await page.getByText("Prism: took too much medicine, 87%, simulated").waitFor();
+        await audit(page, `${size}-call-page`);
+        await page.goto(`${url}/trends`);
+        await page.getByRole("link", { name: /^Read the call of / }).first().click();
+        await page.getByRole("heading", { name: "The conversation" }).waitFor();
+        await page.close();
+      }
+    }],
     ["Today leads with the real call, and counts it with an undo", async (browser) => {
       await post("/reset");
       const page = await open(browser, 1440, 900);

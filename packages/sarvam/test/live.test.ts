@@ -133,7 +133,7 @@ const prismState = (latest: string) => triageState({
 });
 
 describe("sarvam-prism", () => {
-  it("asks all six typed questions in one request and maps every probability", async () => {
+  it("asks all eight typed questions in one request and maps every probability", async () => {
     const { client, sent } = clientWith(() => [200, {
       model: "sarvam-prism", usage: { input_tokens: 1, output_tokens: 0 },
       answers: {
@@ -142,7 +142,7 @@ describe("sarvam-prism", () => {
         emotional_distress: { type: "score", score: 1, confidence: 0.5, legend: {}, probabilities: { "0": 0.2, "1": 0.7, "2": 0.1 } },
         memory_confusion_flag: { type: "score", score: 0, confidence: 0.5, legend: {}, probabilities: { "0": 0.9, "1": 0.08, "2": 0.02 } },
         child_alert_urgency: { type: "choice", choice: "call_immediately", confidence: 0.7, probabilities: { none: 0.01, daily_digest: 0.04, notify_soon: 0.17, call_immediately: 0.78 } },
-        money_or_otp_pressure: { type: "noul", noul: 0.03 },
+        money_or_otp_pressure: { type: "noul", noul: 0.03 }, extra_dose: { type: "noul", noul: 0.04 }, mistreatment: { type: "noul", noul: 0.05 },
       },
     }]);
     const state = prismState("चक्कर आ रहा है");
@@ -153,13 +153,13 @@ describe("sarvam-prism", () => {
     expect(body.state.latestParentLine).toBe("चक्कर आ रहा है");
     expect(body.state.medicines.importantDueNow).toEqual([{ name: "Telmisartan", purpose: "Blood pressure", slots: ["morning"] }]);
     expect(Object.fromEntries(Object.entries<{ type: string }>(body.questions).map(([k, q]) => [k, q.type]))).toEqual({
-      medical_emergency: "noul", missed_critical_medicine: "noul", emotional_distress: "score", memory_confusion_flag: "score", child_alert_urgency: "choice", money_or_otp_pressure: "noul",
+      medical_emergency: "noul", missed_critical_medicine: "noul", emotional_distress: "score", memory_confusion_flag: "score", child_alert_urgency: "choice", money_or_otp_pressure: "noul", extra_dose: "noul", mistreatment: "noul",
     });
     expect(data).toEqual({
       medicalEmergency: 0.81, missedCriticalMedicine: 0.96,
       emotionalDistress: { low: 0.2, medium: 0.7, high: 0.1 }, memoryConfusion: { none: 0.9, mild: 0.08, significant: 0.02 },
       childAlertUrgency: { none: 0.01, daily_digest: 0.04, notify_soon: 0.17, call_immediately: 0.78 },
-      scamPressure: 0.03,
+      scamPressure: 0.03, extraDose: 0.04, mistreatment: 0.05,
     });
   });
   it("rejects a response with a missing answer rather than reading it as zero risk", async () => {

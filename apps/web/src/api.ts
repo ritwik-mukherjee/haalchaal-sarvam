@@ -1,6 +1,6 @@
 import type {
-  Ask, FamilyCalls, FamilyMessage, LiveCall,
-  CallEnd, CallRecord, CallStart, Dashboard, DoctorData, Medicine, Memory, Parent, PrescriptionResult, Status, StoredAlert, Trends, Turn, TurnResult,
+  Ask, CallPage, FamilyCalls, FamilyMessage, LiveCall,
+  CallEnd, CallStart, Dashboard, DoctorData, Medicine, Memory, Parent, PrescriptionResult, Status, StoredAlert, Trends, TurnResult,
 } from "@haalchaal/server/types";
 import type { LanguageId } from "@haalchaal/sarvam/languages";
 import type { ScannedMedicine, Speech, Telemetry } from "@haalchaal/sarvam/types";
@@ -46,7 +46,7 @@ export const api = {
   memories: (id: string) => request<Memory[]>("GET", `/parents/${id}/memories`),
   medicines: (id: string) => request<Medicine[]>("GET", `/parents/${id}/medicines`),
   scenarios: () => request<ScenarioInfo[]>("GET", "/scenarios"),
-  call: (id: string) => request<{ call: CallRecord; turns: Turn[] }>("GET", `/calls/${id}`),
+  call: (id: string) => request<CallPage>("GET", `/calls/${id}`),
   startCall: (parentId: string, scenarioId: string | null) => request<CallStart>("POST", "/calls", { parentId, scenarioId }, SHORT_MS),
   turn: (callId: string, input: { text: string } | { scenarioLine: number } | FormData) => request<TurnResult>("POST", `/calls/${callId}/turns`, input),
   endCall: (callId: string) => request<CallEnd>("POST", `/calls/${callId}/end`),
@@ -94,6 +94,7 @@ export const useAlerts = (id: string) => useQuery({ queryKey: ["parent", id, "al
 export const useMemories = (id: string) => useQuery({ queryKey: ["parent", id, "memories"], queryFn: () => api.memories(id) });
 export const useMedicines = (id: string) => useQuery({ queryKey: ["parent", id, "medicines"], queryFn: () => api.medicines(id) });
 export const useDoctor = (id: string) => useQuery({ queryKey: ["parent", id, "doctor"], queryFn: () => api.doctor(id) });
+export const useCallPage = (parentId: string, id: string) => useQuery({ queryKey: ["parent", parentId, "call", id], queryFn: () => api.call(id) });
 export const usePresets = (id: string) => useQuery({ queryKey: ["parent", id, "presets"], queryFn: () => api.messagePresets(id) });
 export const useScenarios = () => useQuery({ queryKey: ["scenarios"], queryFn: api.scenarios, staleTime: Infinity });
 /** The call in progress, for a dashboard that is open while the parent talks. */

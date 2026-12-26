@@ -8,7 +8,7 @@ import { LINES, loudest, risks } from "../src/lib/prism.ts";
 import { TEASERS } from "../src/lib/teasers.ts";
 import { voiceGate } from "../src/lib/voice.ts";
 
-const status = { emergency: 0.5, missedMedicine: 0.5, scam: 0.5, replyBlocked: 0.5 };
+const status = { emergency: 0.5, missedMedicine: 0.5, scam: 0.5, extraDose: 0.5, mistreatment: 0.5, replyBlocked: 0.5 };
 
 describe("the call studio", () => {
   it("draws the same alert lines as the server", () => expect(THRESHOLDS).toMatchObject(LINES));

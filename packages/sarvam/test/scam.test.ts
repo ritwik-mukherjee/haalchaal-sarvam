@@ -13,12 +13,12 @@ const answers = {
   child_alert_urgency: { type: "choice", choice: "none", confidence: 1, probabilities: { none: 0.9, daily_digest: 0.05, notify_soon: 0.03, call_immediately: 0.02 } },
 } as const;
 
-describe("Prism's sixth question", () => {
+describe("Prism's question about money", () => {
   it("is asked on a turn and at the end, and a missing answer throws", () => {
-    for (const questions of [TURN_QUESTIONS, REVIEW_QUESTIONS]) expect(Object.keys(questions)).toHaveLength(6);
+    for (const questions of [TURN_QUESTIONS, REVIEW_QUESTIONS]) expect(Object.keys(questions)).toHaveLength(8);
     expect(TURN_QUESTIONS.money_or_otp_pressure.type).toBe("noul");
     expect(() => parseTriage(answers as never)).toThrow(/money_or_otp_pressure/);
-    expect(parseTriage({ ...answers, money_or_otp_pressure: { type: "noul", noul: 0.8 } } as never).scamPressure).toBe(0.8);
+    expect(parseTriage({ ...answers, money_or_otp_pressure: { type: "noul", noul: 0.8 }, extra_dose: { type: "noul", noul: 0 }, mistreatment: { type: "noul", noul: 0 } } as never).scamPressure).toBe(0.8);
   });
 });
 

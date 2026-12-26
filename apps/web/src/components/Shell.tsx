@@ -100,7 +100,7 @@ export function Shell() {
   const main = useRef<HTMLElement>(null);
   const shown = useRef(pathname);
   useEffect(() => {
-    document.title = `${TITLES[pathname.replace(/(.)\/$/, "$1")] ?? "Page not found"} · HaalChaal`;
+    document.title = `${TITLES[pathname.replace(/(.)\/$/, "$1")] ?? (pathname.startsWith("/calls/") ? "A call" : "Page not found")} · HaalChaal`;
     if (shown.current === pathname) return;
     shown.current = pathname;
     window.scrollTo(0, 0);

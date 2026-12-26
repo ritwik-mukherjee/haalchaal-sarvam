@@ -17,7 +17,7 @@ export function missingText({ hasNumbers, final }: { hasNumbers: boolean; final:
 /** Lines the server draws that /status does not send. A test holds them to policy.ts. */
 export const LINES = { highDistress: 0.5, anyDistress: 0.65, significantConfusion: 0.5, anyConfusion: 0.65, checkIn: 0.6 } as const;
 
-export type RiskId = "emergency" | "medicine" | "scam" | "distress" | "confusion" | "urgency";
+export type RiskId = "emergency" | "medicine" | "scam" | "extraDose" | "mistreatment" | "distress" | "confusion" | "urgency";
 export interface Risk {
   id: RiskId; label: string;
   /** What Prism was asked for: a probability, a score over ordered steps, or a choice. */
@@ -37,6 +37,8 @@ export function risks(t: Triage, thresholds: Status["thresholds"]): Risk[] {
     plain("emergency", "Medical emergency", t.medicalEmergency, thresholds.emergency, "critical"),
     plain("medicine", "Missed important medicine", t.missedCriticalMedicine, thresholds.missedMedicine, "warning"),
     ...(t.scamPressure === undefined ? [] : [plain("scam", "Pressed for money or an OTP", t.scamPressure, thresholds.scam, "critical")]),
+    ...(t.extraDose === undefined ? [] : [plain("extraDose", "Took too much medicine", t.extraDose, thresholds.extraDose, "critical")]),
+    ...(t.mistreatment === undefined ? [] : [plain("mistreatment", "Hurt or threatened by someone", t.mistreatment, thresholds.mistreatment, "critical")]),
     { id: "distress", label: "Upset or lonely", type: "score", value: medium + high, line: LINES.anyDistress, over: medium + high >= LINES.anyDistress || high >= LINES.highDistress, tone: "warning",
       options: [["low", t.emotionalDistress.low], ["medium", medium], ["high", high]] },
     { id: "confusion", label: "Memory slip", type: "score", value: mild + significant, line: LINES.anyConfusion, over: mild + significant >= LINES.anyConfusion || significant >= LINES.significantConfusion, tone: "warning",
@@ -46,7 +48,7 @@ export function risks(t: Triage, thresholds: Status["thresholds"]): Risk[] {
   ];
 }
 
-const ORDER: RiskId[] = ["emergency", "scam", "medicine", "distress", "confusion", "urgency"];
+const ORDER: RiskId[] = ["emergency", "extraDose", "mistreatment", "scam", "medicine", "distress", "confusion", "urgency"];
 /** The one number to shout: the most serious risk over its line, or null when all is calm. */
 export function loudest(rows: Risk[], callNow: number): Risk | null {
   const over = ORDER.map((id) => rows.find((r) => r.id === id)).filter((r) => r?.over);

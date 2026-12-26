@@ -12,7 +12,7 @@
 
 `{you}` is what the parent is called, such as Amma. `{child}` is the son or daughter's name, which is usually in English letters. Try a name that ends in a vowel (Priya) and one that ends in a consonant (Rohan).
 
-The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change it there too. The English in the tables is what the family sees beside the line. It is shared by all languages, so small differences in wording are expected; differences in meaning are not.
+The lines live in `packages/sarvam/src/replies.ts` and `care-lines.ts`. If one changes here, change it there too. The English in the tables is what the family sees beside the line. It is shared by all languages, so small differences in wording are expected; differences in meaning are not.
 
 ## Questions we could not settle
 
@@ -32,6 +32,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | नमस्ते {you}! हम हालचाल से बोल रहे हैं, {child} की तरफ़ से। हम एक computer सहायक हैं, और बात के बाद आपका हाल {child} को बताएँगे। आज कैसी तबीयत है? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | अच्छा, {you}। अभी इस वक़्त भी ऐसा लग रहा है? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | अच्छा, {you}। आज की दवाई हो गई? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, आप अभी safe हैं? आपके साथ कोई है? घर में कोई ख़तरा हो, तो बाहर निकल जाइए और 112 पर call कीजिए। हम {child} के लिए अभी यह note कर रहे हैं। | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, अभी और कोई tablet मत लीजिए। अपने doctor या chemist को call करके बताइए कि कौन सी tablet ली थी। हम {child} के लिए अभी यह note कर रहे हैं। | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, हमें दुख है कि आपके साथ ऐसा हो रहा है। किसी को भी आपके साथ ऐसा बर्ताव नहीं करना चाहिए। आप चाहें तो मदद के लिए Elderline को 14567 पर call कीजिए। {child} को बोलें कि जब आप अकेले में बात कर सकें, तब आपको call करे? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, आज {weekday} है। | {you}, today is {weekday}. |  |
 
 ## Hindi
 
@@ -43,6 +47,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | नमस्ते {you}! हम हालचाल से बोल रहे हैं, {child} की ओर से। हम एक कंप्यूटर सहायक हैं, और बातचीत के बाद आपका हाल {child} को बताएँगे। आज आपकी तबीयत कैसी है? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | अच्छा, {you}। अभी इस समय भी ऐसा लग रहा है? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | अच्छा, {you}। आज की दवाई ले ली? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, क्या आप अभी सुरक्षित हैं? आपके साथ कोई है? घर में कोई ख़तरा हो, तो बाहर निकल जाइए और 112 पर फ़ोन कीजिए। हम {child} के लिए यह अभी दर्ज कर रहे हैं। | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, अभी और कोई गोली मत लीजिए। अपने डॉक्टर या केमिस्ट को फ़ोन करके बताइए कि कौन-सी गोली ली थी। हम {child} के लिए यह अभी दर्ज कर रहे हैं। | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, हमें दुख है कि आपके साथ ऐसा हो रहा है। किसी को भी आपके साथ ऐसा बर्ताव नहीं करना चाहिए। आप चाहें तो मदद के लिए बुज़ुर्गों की हेल्पलाइन Elderline को 14567 पर फ़ोन कर लीजिए। क्या हम {child} से कहें कि जब आप अकेले में बात कर सकें, तब आपको फ़ोन करे? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, आज {weekday} है। | {you}, today is {weekday}. |  |
 
 ## Marathi
 
@@ -54,6 +62,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | नमस्कार {you}! आम्ही हालचालमधून बोलतोय, {child} च्या वतीने. हा एक कॉम्प्युटर सहाय्यक आहे. बोलणं झाल्यावर आम्ही तुमची ख्यालीखुशाली {child} ला सांगू. आज तब्येत कशी आहे? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | बरं, {you}. आत्ता पण तसंच वाटतंय का? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | बरं, {you}. आजची औषधं घेतली का? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, तुम्ही आत्ता सुरक्षित आहात का? तुमच्याबरोबर कोणी आहे का? घरात काही धोका असेल तर बाहेर या आणि 112 ला फोन करा. आम्ही {child} साठी हे आत्ता नोंदवतोय. | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, आत्ता आणखी एकही गोळी घेऊ नका. तुमच्या डॉक्टरांना किंवा केमिस्टला फोन करा, आणि कोणती गोळी होती ते सांगा. आम्ही {child} साठी हे आत्ता नोंदवतोय. | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, तुमच्याबरोबर असं होतंय, याचं आम्हाला फार वाईट वाटतं. तुमच्याशी कोणीही असं वागता कामा नये. मदतीसाठी तुम्ही Elderline ला 14567 वर फोन करू शकता. जवळ दुसरं कोणी नसेल तेव्हा तुम्हाला फोन करायला {child} ला सांगू का? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, आज {weekday} आहे. | {you}, today is {weekday}. |  |
 
 ## Tamil
 
@@ -65,6 +77,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | வணக்கம் {you}! {child} சார்பா ஹால்ச்சால்ல இருந்து பேசறோம். இது ஒரு கம்ப்யூட்டர் உதவியாளர். பேசி முடிச்சதும் நீங்க எப்படி இருக்கீங்கன்னு {child} கிட்ட சொல்லுவோம். இன்னைக்கு எப்படி இருக்கீங்க? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | சரி, {you}. இப்பவும் அப்படித்தான் இருக்கா? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | சரி, {you}. இன்னைக்கு மருந்து எடுத்துக்கிட்டீங்களா? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, இப்போ நீங்க பத்திரமா இருக்கீங்களா? உங்க கூட யாராவது இருக்காங்களா? வீட்ல ஏதாவது ஆபத்துன்னா வெளியே வந்து 112-க்கு ஃபோன் பண்ணுங்க. {child} பார்க்கறதுக்காக இதை இப்பவே குறிச்சு வைக்கறோம். | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, இப்போதைக்கு இதுக்கு மேல எந்த மாத்திரையும் போடாதீங்க. உங்க டாக்டருக்கோ மருந்துக் கடைக்கோ ஃபோன் பண்ணி, அது எந்த மாத்திரைன்னு சொல்லுங்க. {child} பார்க்கறதுக்காக இதை இப்பவே குறிச்சு வைக்கறோம். | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, இப்படி நடக்கறது எங்களுக்கு ரொம்ப வருத்தமா இருக்கு. உங்களை யாரும் இப்படி நடத்தக் கூடாது. உதவிக்கு Elderline நம்பர் 14567-க்கு ஃபோன் பண்ணலாம். நீங்க தனியா பேச முடியும்போது உங்களுக்கு ஃபோன் பண்ணச் சொல்லி {child} கிட்ட சொல்லட்டுமா? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, இன்னைக்கு {weekday}. | {you}, today is {weekday}. |  |
 
 ## Telugu
 
@@ -76,6 +92,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | నమస్కారం {you}! {child} తరఫున హాల్‌చాల్ నుంచి మాట్లాడుతున్నాం. మీతో మాట్లాడుతున్నది ఒక కంప్యూటర్. మాట్లాడాక మీరు ఎలా ఉన్నారో {child} కి చెప్తాం. ఈ రోజు ఎలా ఉన్నారు? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | సరే, {you}. ఇప్పుడు కూడా అలాగే ఉందా? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | సరే, {you}. ఈ రోజు మందులు వేసుకున్నారా? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, మీరు ఇప్పుడు క్షేమంగా ఉన్నారా? మీ దగ్గర ఎవరైనా ఉన్నారా? ఇంట్లో ఏదైనా ప్రమాదం ఉంటే బయటికి వచ్చి 112 కి ఫోన్ చేయండి. {child} కోసం దీన్ని ఇప్పుడే నమోదు చేస్తున్నాం. | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, ప్రస్తుతానికి ఇంక ఏ మాత్రలూ వేసుకోకండి. మీ డాక్టర్ కి గానీ మెడికల్ షాపు వాళ్ళకి గానీ ఫోన్ చేసి, ఏ మాత్ర వేసుకున్నారో చెప్పండి. {child} కోసం దీన్ని ఇప్పుడే నమోదు చేస్తున్నాం. | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, ఇలా జరుగుతున్నందుకు మాకు బాధగా ఉంది. మీతో ఎవరూ ఇలా ప్రవర్తించకూడదు. సహాయం కోసం Elderline నంబర్ 14567 కి ఫోన్ చేయొచ్చు. మీ పక్కన ఎవరూ లేనప్పుడు మీకు ఫోన్ చేయమని {child} కి చెప్పమంటారా? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, ఈ రోజు {weekday}. | {you}, today is {weekday}. |  |
 
 ## Bengali
 
@@ -87,6 +107,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | নমস্কার {you}! আমরা হালচাল থেকে বলছি, {child}-এর তরফ থেকে। এটা একটা কম্পিউটার সহায়ক। কথা শেষ হলে আপনি কেমন আছেন, সেটা আমরা {child}-কে জানাব। আজ কেমন আছেন? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | আচ্ছা, {you}। এখনও কি ওরকম লাগছে? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | আচ্ছা, {you}। আজ ওষুধ খেয়েছেন? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, আপনি এখন নিরাপদে আছেন তো? আপনার সঙ্গে কেউ আছে? বাড়িতে কোনো বিপদ থাকলে বাইরে বেরিয়ে এসে 112 নম্বরে ফোন করুন। আমরা {child}-এর জন্য এটা এখনই লিখে রাখছি। | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, এখন আর কোনো ওষুধ খাবেন না। ডাক্তারকে বা ওষুধের দোকানে ফোন করে বলুন কোন ওষুধটা খেয়েছেন। আমরা {child}-এর জন্য এটা এখনই লিখে রাখছি। | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, এমন হচ্ছে শুনে আমাদের খুব খারাপ লাগছে। আপনার সঙ্গে এরকম ব্যবহার করা কারও উচিত নয়। সাহায্যের জন্য Elderline এর 14567 নম্বরে ফোন করতে পারেন। আপনি যখন একা কথা বলতে পারবেন, তখন {child} কে ফোন করতে বলব? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, আজ {weekday}। | {you}, today is {weekday}. |  |
 
 ## Kannada
 
@@ -98,6 +122,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | ನಮಸ್ಕಾರ {you}! {child} ಪರವಾಗಿ ಹಾಲ್‌ಚಾಲ್‌ನಿಂದ ಮಾತಾಡುತ್ತಿದ್ದೇವೆ. ಇದು ಒಂದು ಕಂಪ್ಯೂಟರ್ ಸಹಾಯಕ. ಮಾತಾಡಿದ ಮೇಲೆ ನೀವು ಹೇಗಿದ್ದೀರಿ ಅಂತ {child} ಗೆ ತಿಳಿಸುತ್ತೇವೆ. ಇವತ್ತು ಹೇಗಿದ್ದೀರಿ? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | ಸರಿ, {you}. ಈಗಲೂ ಹಾಗೇ ಅನಿಸ್ತಿದೆಯಾ? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | ಸರಿ, {you}. ಇವತ್ತು ಔಷಧಿ ತೆಗೆದುಕೊಂಡಿರಾ? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, ನೀವು ಈಗ ಸೇಫಾಗಿ ಇದ್ದೀರಾ? ನಿಮ್ಮ ಜೊತೆ ಯಾರಾದ್ರೂ ಇದ್ದಾರಾ? ಮನೆಯಲ್ಲಿ ಏನಾದ್ರೂ ಅಪಾಯ ಇದ್ರೆ ಹೊರಗೆ ಬಂದು 112 ಗೆ ಫೋನ್ ಮಾಡಿ. {child} ಗಾಗಿ ಇದನ್ನು ಈಗಲೇ ದಾಖಲಿಸುತ್ತಿದ್ದೇವೆ. | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, ಸದ್ಯಕ್ಕೆ ಇನ್ನು ಯಾವ ಮಾತ್ರೆನೂ ತಗೋಬೇಡಿ. ನಿಮ್ಮ ಡಾಕ್ಟರಿಗೆ ಅಥವಾ ಮೆಡಿಕಲ್ ಶಾಪಿಗೆ ಫೋನ್ ಮಾಡಿ, ಯಾವ ಮಾತ್ರೆ ಅಂತ ಹೇಳಿ. {child} ಗಾಗಿ ಇದನ್ನು ಈಗಲೇ ದಾಖಲಿಸುತ್ತಿದ್ದೇವೆ. | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, ಹೀಗೆ ಆಗ್ತಿದೆ ಅಂತ ಕೇಳಿ ನಮಗೆ ತುಂಬಾ ಬೇಜಾರಾಯ್ತು. ನಿಮಗೆ ಯಾರೂ ಹೀಗೆ ಮಾಡಬಾರದು. ಸಹಾಯಕ್ಕೆ ನೀವು Elderline ನಂಬರ್ 14567 ಗೆ ಫೋನ್ ಮಾಡಬಹುದು. ನೀವು ಒಬ್ಬರೇ ಇದ್ದಾಗ ನಿಮಗೆ ಫೋನ್ ಮಾಡೋಕೆ {child} ಗೆ ಹೇಳೋಣ್ವಾ? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, ಇವತ್ತು {weekday}. | {you}, today is {weekday}. |  |
 
 ## Gujarati
 
@@ -109,6 +137,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | નમસ્તે {you}! અમે હાલચાલ તરફથી બોલીએ છીએ, {child} વતી. આ એક કમ્પ્યુટર સહાયક છે. વાત પછી તમારા ખબરઅંતર અમે {child} ને જણાવીશું. આજે તબિયત કેમ છે? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | સારું, {you}. અત્યારે પણ એવું લાગે છે? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | સારું, {you}. આજે દવા લીધી? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, તમે અત્યારે સલામત છો? તમારી સાથે કોઈ છે? ઘરમાં કોઈ જોખમ હોય તો બહાર નીકળી જાઓ અને 112 પર ફોન કરો. અમે {child} માટે આ હમણાં જ નોંધીએ છીએ. | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, હમણાં બીજી કોઈ ગોળી ન લેશો. તમારા ડૉક્ટરને કે કેમિસ્ટને ફોન કરો અને કઈ ગોળી હતી એ કહો. અમે {child} માટે આ હમણાં જ નોંધીએ છીએ. | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, તમારી સાથે આવું થાય છે એનું અમને બહુ દુઃખ છે. કોઈએ તમારી સાથે આવું વર્તન ન કરવું જોઈએ. મદદ માટે તમે Elderline ના 14567 નંબર પર ફોન કરી શકો છો. તમે એકાંતમાં વાત કરી શકો ત્યારે {child} ને ફોન કરવાનું કહીએ? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, આજે {weekday} છે. | {you}, today is {weekday}. |  |
 
 ## Malayalam
 
@@ -120,6 +152,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | നമസ്കാരം {you}! ഹാൽചാലിൽ നിന്നാണ് വിളിക്കുന്നത്, {child} പറഞ്ഞിട്ട്. ഇത് ഒരു കമ്പ്യൂട്ടർ സഹായിയാണ്. സംസാരിച്ചു കഴിഞ്ഞാൽ വിശേഷങ്ങളെല്ലാം ഞങ്ങൾ പറഞ്ഞ് {child} അറിയും. ഇന്ന് എങ്ങനെയുണ്ട്? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | ശരി, {you}. ഇപ്പോഴും അങ്ങനെ തോന്നുന്നുണ്ടോ? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | ശരി, {you}. ഇന്ന് മരുന്ന് കഴിച്ചോ? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, ഇപ്പോൾ സുരക്ഷിതമാണോ? കൂടെ ആരെങ്കിലും ഉണ്ടോ? വീട്ടിൽ എന്തെങ്കിലും അപകടമുണ്ടെങ്കിൽ പുറത്തിറങ്ങി 112 ൽ വിളിക്കൂ. ഇത് {child} അറിയണം, ഞങ്ങൾ ഇപ്പോൾ രേഖപ്പെടുത്തുന്നുണ്ട്. | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, ഇപ്പോൾ ഇനി ഒരു ഗുളികയും കഴിക്കരുത്. ഡോക്ടറെയോ മെഡിക്കൽ ഷോപ്പിലോ വിളിച്ച് ഏത് ഗുളികയാണ് കഴിച്ചതെന്ന് പറയൂ. ഇത് {child} അറിയണം, ഞങ്ങൾ ഇപ്പോൾ രേഖപ്പെടുത്തുന്നുണ്ട്. | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, ഇങ്ങനെ സംഭവിക്കുന്നതിൽ ഞങ്ങൾക്ക് വിഷമമുണ്ട്. ആരും ഇങ്ങനെ പെരുമാറാൻ പാടില്ല. സഹായത്തിന് Elderline നമ്പറായ 14567 ൽ വിളിക്കാം. തനിച്ച് സംസാരിക്കാൻ പറ്റുമ്പോൾ വിളിക്കാൻ {child} നോട് പറയട്ടെ? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, ഇന്ന് {weekday} ആണ്. | {you}, today is {weekday}. |  |
 
 ## Odia
 
@@ -131,6 +167,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | ନମସ୍କାର {you}! ଆମେ ହାଲଚାଲରୁ କହୁଛୁ, {child} ତରଫରୁ। ଏଇଟା ଗୋଟିଏ କମ୍ପ୍ୟୁଟର ସହାୟକ। କଥା ସରିଲେ ଆପଣ କେମିତି ଅଛନ୍ତି, ତାହା ଆମେ {child} କୁ ଜଣାଇବୁ। ଆଜି କେମିତି ଅଛନ୍ତି? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | ଆଚ୍ଛା, {you}। ଏବେ ବି ସେମିତି ଲାଗୁଛି କି? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | ଆଚ୍ଛା, {you}। ଆଜି ଔଷଧ ଖାଇଲେ କି? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, ଆପଣ ଏବେ ନିରାପଦରେ ଅଛନ୍ତି ତ? ଆପଣଙ୍କ ପାଖରେ କେହି ଅଛନ୍ତି କି? ଘରେ କିଛି ବିପଦ ଥିଲେ ବାହାରକୁ ଚାଲିଆସନ୍ତୁ ଏବଂ 112 କୁ ଫୋନ୍ କରନ୍ତୁ। ଆମେ {child} ପାଇଁ ଏହା ଏବେ ଲେଖି ରଖୁଛୁ। | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, ଏବେ ଆଉ କୌଣସି ଔଷଧ ଖାଆନ୍ତୁ ନାହିଁ। ଡାକ୍ତରଙ୍କୁ କିମ୍ବା ଔଷଧ ଦୋକାନକୁ ଫୋନ୍ କରି କେଉଁ ଔଷଧ ଖାଇଛନ୍ତି କୁହନ୍ତୁ। ଆମେ {child} ପାଇଁ ଏହା ଏବେ ଲେଖି ରଖୁଛୁ। | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, ଆପଣଙ୍କ ସହ ଏମିତି ହେଉଛି ଶୁଣି ଆମକୁ ବହୁତ ଖରାପ ଲାଗୁଛି। କେହି ଆପଣଙ୍କ ସହ ଏମିତି ବ୍ୟବହାର କରିବା ଉଚିତ ନୁହେଁ। ସାହାଯ୍ୟ ପାଇଁ Elderline ର 14567 ନମ୍ବରକୁ ଫୋନ୍ କରିପାରିବେ। ଆପଣ ଏକା କଥା ହୋଇପାରିବା ବେଳେ ଫୋନ୍ କରିବାକୁ {child} ଙ୍କୁ କହିବୁ କି? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, ଆଜି {weekday}। | {you}, today is {weekday}. |  |
 
 ## Punjabi
 
@@ -142,6 +182,10 @@ The lines live in `packages/sarvam/src/replies.ts`. If one changes here, change 
 | First line of a call | ਸਤ ਸ੍ਰੀ ਅਕਾਲ {you}! ਅਸੀਂ ਹਾਲਚਾਲ ਤੋਂ ਬੋਲ ਰਹੇ ਹਾਂ, {child} ਵੱਲੋਂ। ਅਸੀਂ ਇੱਕ ਕੰਪਿਊਟਰ ਸਹਾਇਕ ਹਾਂ, ਅਤੇ ਗੱਲ ਤੋਂ ਬਾਅਦ ਤੁਹਾਡਾ ਹਾਲ {child} ਨੂੰ ਦੱਸਾਂਗੇ। ਅੱਜ ਕੀ ਹਾਲ ਹੈ? | Namaste {you}! This is HaalChaal, a computer helper calling for {child}. After we talk, I'll tell {child} how you are. How are you today? | |
 | Checking a symptom | ਅੱਛਾ, {you}। ਹੁਣ ਵੀ ਉਵੇਂ ਲੱਗ ਰਿਹਾ ਹੈ? | I see, {you}. Do you feel that way right now as well? | |
 | Asking about medicines | ਅੱਛਾ, {you}। ਅੱਜ ਦੀ ਦਵਾਈ ਲੈ ਲਈ? | I see, {you}. Have you taken today's medicines? | |
+| Danger at home | {you}, ਤੁਸੀਂ ਹੁਣ ਠੀਕ-ਠਾਕ ਤੇ ਸੁਰੱਖਿਅਤ ਹੋ? ਤੁਹਾਡੇ ਕੋਲ ਕੋਈ ਹੈ? ਘਰ ਵਿੱਚ ਕੋਈ ਖ਼ਤਰਾ ਹੋਵੇ ਤਾਂ ਬਾਹਰ ਆ ਜਾਓ ਤੇ 112 ਤੇ ਫ਼ੋਨ ਕਰੋ। ਅਸੀਂ {child} ਲਈ ਇਹ ਹੁਣੇ ਨੋਟ ਕਰ ਰਹੇ ਹਾਂ। | {you}, are you safe right now? Is someone with you? If there is any danger in the house, go outside and call 112. I'm flagging this for {child} right now. |  |
+| Too much medicine | {you}, ਹੁਣ ਹੋਰ ਕੋਈ ਗੋਲੀ ਨਾ ਲਿਓ। ਆਪਣੇ ਡਾਕਟਰ ਜਾਂ ਕੈਮਿਸਟ ਨੂੰ ਫ਼ੋਨ ਕਰਕੇ ਦੱਸੋ ਕਿ ਕਿਹੜੀ ਗੋਲੀ ਲਈ ਸੀ। ਅਸੀਂ {child} ਲਈ ਇਹ ਹੁਣੇ ਨੋਟ ਕਰ ਰਹੇ ਹਾਂ। | {you}, please don't take any more tablets for now. Ring your doctor or the chemist and tell them which tablet it was. I'm flagging this for {child} right now. |  |
+| Mistreated | {you}, ਸਾਨੂੰ ਦੁੱਖ ਹੈ ਕਿ ਤੁਹਾਡੇ ਨਾਲ ਇਸ ਤਰ੍ਹਾਂ ਹੋ ਰਿਹਾ ਹੈ। ਕਿਸੇ ਨੂੰ ਵੀ ਤੁਹਾਡੇ ਨਾਲ ਅਜਿਹਾ ਨਹੀਂ ਕਰਨਾ ਚਾਹੀਦਾ। ਮਦਦ ਲਈ ਤੁਸੀਂ Elderline ਨੂੰ 14567 ਤੇ ਫ਼ੋਨ ਕਰ ਸਕਦੇ ਹੋ। {child} ਨੂੰ ਕਹੀਏ ਕਿ ਜਦੋਂ ਤੁਸੀਂ ਇਕੱਲੇ ਗੱਲ ਕਰ ਸਕੋ, ਉਦੋਂ ਫ਼ੋਨ ਕਰੇ? | {you}, we are sorry this is happening. Nobody should treat you like this. You can ring Elderline on 14567 for help. Shall we ask {child} to ring you when you can talk alone? |  |
+| What day it is | {you}, ਅੱਜ {weekday} ਹੈ। | {you}, today is {weekday}. |  |
 
 ## Also to be read
 

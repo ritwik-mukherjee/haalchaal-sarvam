@@ -16,7 +16,7 @@ Every call goes through the official [`sarvamai`](https://www.npmjs.com/package/
 
 ## Prism does three jobs
 
-1. **Every line the parent says**: `medical_emergency`, `missed_critical_medicine` and `money_or_otp_pressure` (`noul`), `emotional_distress` and `memory_confusion_flag` (`score`), `child_alert_urgency` (`choice`). One request, so the conversation is billed once.
+1. **Every line the parent says**: `medical_emergency`, `missed_critical_medicine`, `money_or_otp_pressure`, `extra_dose` and `mistreatment` (`noul`), `emotional_distress` and `memory_confusion_flag` (`score`), `child_alert_urgency` (`choice`). One request, so the conversation is billed once.
 2. **Every reply the companion writes**, before it is spoken.
 3. **The finished call**, with the same decisions reworded for the whole conversation.
 

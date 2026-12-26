@@ -126,7 +126,7 @@ function TheDay({ d }: { d: Dashboard }) {
               </blockquote>
             ))}
             <p className="mt-4">{call.triage ? <PrismBadge triage={call.triage} simulated={call.simulated} /> : <span className="inline-block rounded-full bg-saffron-wash px-3 py-1 text-sm font-semibold">Not checked by Prism</span>}</p>
-            <Link to="/trends" className={cx(buttonClass("quiet"), "mt-2")}>See the last two weeks</Link>
+            <div className="mt-2 flex flex-wrap gap-x-5"><Link to={`/calls/${call.id}`} className={buttonClass("quiet")}>Read the call</Link><Link to="/trends" className={buttonClass("quiet")}>See the last two weeks</Link></div>
           </div>
         )}
       </div>

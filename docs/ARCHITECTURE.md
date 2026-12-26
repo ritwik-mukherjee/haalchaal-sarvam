@@ -16,7 +16,7 @@ The server picks the client once, at start-up: Live when `SARVAM_API_KEY` is set
 `CallService.takeTurn` in [`calls.ts`](../apps/server/src/calls.ts).
 
 1. **Hear.** Saaras transcribes in `codemix` mode, with medicine names, brands and family names as key terms. Typed text is used as it is.
-2. **Judge.** Prism gets the time, which important medicines are due, and the conversation. It answers six typed questions in one request.
+2. **Judge.** Prism gets the time, which important medicines are due, and the conversation. It answers eight typed questions in one request.
 3. **Save.** The line, Prism's answer and any alert are stored in one transaction. An open dashboard hears about the alert at once.
 4. **Reply.** Sarvam 105B Conversations gets a prompt rebuilt for this turn. Each care instruction is given once, then followed up, so it never repeats "please sit down" to someone who is sitting.
 5. **Check the reply, and speak it.** Prism checks the reply while Bulbul prepares the voice. A reply that fails is thrown away and a prepared line is spoken.
@@ -53,6 +53,8 @@ A call nobody ends is written up after 15 minutes.
 |---|---|---|
 | Medical emergency, or "call now" | 0.50, critical | 0.30 to 0.50: a warning, and one clarifying question |
 | Pressure for money or an OTP | 0.50, critical | 0.30 to 0.50: one clarifying question |
+| Too much medicine taken | 0.50, critical | 0.30 to 0.50: one clarifying question |
+| Hurt, threatened or neglected by someone | 0.50, critical | 0.30 to 0.50: one gentle question |
 | Important medicine missed (only if one is due) | 0.50, warning | 0.30 to 0.50: one clarifying question |
 | High distress | 0.50, warning. Critical with "call now" | |
 | Medium or high distress | 0.65, for information | |

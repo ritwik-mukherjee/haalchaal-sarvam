@@ -1,5 +1,7 @@
-import type { FamilyCalls } from "./types.ts";
+import { asksToKeep } from "@haalchaal/sarvam";
+import { alertsFor, THRESHOLDS } from "./policy.ts";
 import { addDays } from "./time.ts";
+import type { FamilyCalls, Turn } from "./types.ts";
 
 export interface FamilyCallRow { date: string; who: string }
 /** How far back the mood comparison looks: four weeks. */
@@ -30,4 +32,20 @@ export function familySummary(calls: FamilyCallRow[], moods: ReadonlyMap<string,
     lastWeek: past.filter((c) => c.date >= lastMonday && c.date < monday).length,
     moodEffect: moodEffect(new Set(past.map((c) => c.date)), moods),
   };
+}
+
+/**
+ * A call as the family may read it. A line the parent asked to keep, and the answer to it, are left out, but only when
+ * Prism checked that line, found nothing the family should know about, and heard no distress. A symptom, a missed
+ * tablet, a scam or a low mood is never hidden, and neither is a line nobody checked.
+ */
+export function asFamilyReads(turns: Turn[], calledAs: string): Turn[] {
+  let keeping = false;
+  return turns.map((turn) => {
+    if (turn.role === "parent") {
+      keeping = turn.triage !== null && asksToKeep(turn.text) && turn.triage.emotionalDistress.low >= 0.7
+        && turn.triage.medicalEmergency < THRESHOLDS.careUncertain && !alertsFor(turn.triage, calledAs).length;
+    }
+    return keeping ? { ...turn, text: "", english: null, replyCheck: null, kept: true as const } : turn;
+  });
 }

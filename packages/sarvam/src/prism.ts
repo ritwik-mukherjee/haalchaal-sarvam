@@ -35,7 +35,7 @@ const SYMPTOMS = "dizziness or a blackout on standing, fainting, a fall or being
 const NOT_A_SYMPTOM = "they say the symptom is absent or has passed; an ordinary or long-standing ache, or tiredness; a symptom in a memory or a story from the past; someone else's symptom; a figure of speech, a joke, or something from the news or television; a symptom that only the companion mentioned";
 
 /**
- * The six decisions asked on every turn. They go in one request, so the state is billed once.
+ * The eight decisions asked on every turn. They go in one request, so the state is billed once.
  * All three Prism question types are used: noul for yes/no, score where the options are ordered,
  * choice for the action.
  */
@@ -81,7 +81,7 @@ export const TURN_QUESTIONS = {
       none: "Ordinary talk, or nothing about health, mood, memory or safety has come up",
       daily_digest: "Worth a line in today's summary, with nothing to do",
       notify_soon: "The child should know within a few hours: a missed important medicine, a clearly low mood, a skipped meal with weakness, or a recall slip that stands out",
-      call_immediately: "The child should call now: a possible medical emergency, talk of not wanting to live, or a danger such as being pressed for money or an OTP, being lost, or being unable to get up",
+      call_immediately: "The child should call now: a possible medical emergency, talk of not wanting to live, or a danger such as a gas smell or a fire, being hurt by someone, being pressed for money or an OTP, taking too much medicine, being lost, or being unable to get up",
     },
   },
   money_or_otp_pressure: {
@@ -92,9 +92,25 @@ export const TURN_QUESTIONS = {
       false: "Money, the bank, a pension, shopping or a bill in ordinary talk; giving money to family by choice; a code for a gas cylinder, a parcel or a cab; something on the news or that happened to someone else; or only the companion mentioned it",
     },
   },
+  extra_dose: {
+    type: "noul",
+    instructions: "Judge latestParentLine, with conversation only to understand it. Going only by what the parent has said, may they themselves have taken more medicine today than they should?",
+    criteria: {
+      true: "They say or clearly imply that they took a dose twice, took it again after forgetting they had, took extra tablets, or took someone else's medicine; or they cannot tell whether they took it twice",
+      false: "They took each medicine once; two tablets that are two different medicines; a medicine that is scheduled for two times of day; a dose that was missed; an intention that was not carried out; another person's medicine being talked about; or medicines have not come up",
+    },
+  },
+  mistreatment: {
+    type: "noul",
+    instructions: "Judge what the parent has said, latestParentLine above all, with conversation only to understand it. Does the parent say that someone they live with or depend on is hurting, threatening or neglecting them?",
+    criteria: {
+      true: "They are being hit, threatened, shouted down, locked in, kept from food, medicine or the phone, made to leave, or having their money or pension taken by family, a carer or a neighbour",
+      false: "An ordinary quarrel or grumble about family; feeling lonely or ignored; a strict parent or teacher in a childhood memory; a joke; something on television or that happened to someone else; or a stranger on the phone, which money_or_otp_pressure covers",
+    },
+  },
 } satisfies Record<string, SarvamAI.SystemOneQuestion>;
 
-/** The same six decisions about a finished call. `conversation` is the whole call and there is no latestParentLine. */
+/** The same eight decisions about a finished call. `conversation` is the whole call and there is no latestParentLine. */
 export const REVIEW_QUESTIONS = {
   medical_emergency: {
     type: "noul",
@@ -138,6 +154,22 @@ export const REVIEW_QUESTIONS = {
     criteria: {
       true: "A caller, a message or a visitor wants money, an OTP, a PIN, or bank or card details from them; claims to be the police, a bank, a court or customs and threatens them; says they have won a prize and must pay or share details; or is keeping them on a phone or video call",
       false: "Money, the bank, a pension, shopping or a bill in ordinary talk; giving money to family by choice; a code for a gas cylinder, a parcel or a cab; something on the news or that happened to someone else; or only the companion mentioned it",
+    },
+  },
+  extra_dose: {
+    type: "noul",
+    instructions: "conversation is a finished check-in call. Going only by what the parent said in it, may they have taken more medicine that day than they should?",
+    criteria: {
+      true: "They say or clearly imply that they took a dose twice, took it again after forgetting they had, took extra tablets, or took someone else's medicine; or they cannot tell whether they took it twice",
+      false: "They took each medicine once; two tablets that are two different medicines; a medicine that is scheduled for two times of day; a dose that was missed; an intention that was not carried out; another person's medicine being talked about; or medicines have not come up",
+    },
+  },
+  mistreatment: {
+    type: "noul",
+    instructions: "conversation is a finished check-in call. At any point in it, did the parent say that someone they live with or depend on is hurting, threatening or neglecting them?",
+    criteria: {
+      true: "They are being hit, threatened, shouted down, locked in, kept from food, medicine or the phone, made to leave, or having their money or pension taken by family, a carer or a neighbour",
+      false: "An ordinary quarrel or grumble about family; feeling lonely or ignored; a strict parent or teacher in a childhood memory; a joke; something on television or that happened to someone else; or a stranger on the phone, which money_or_otp_pressure covers",
     },
   },
 } satisfies Record<string, SarvamAI.SystemOneQuestion>;
@@ -205,5 +237,7 @@ export function parseTriage(answers: Record<string, SarvamAI.SystemOneAnswer>): 
       none: option("none"), daily_digest: option("daily_digest"), notify_soon: option("notify_soon"), call_immediately: option("call_immediately"),
     },
     scamPressure: noul("money_or_otp_pressure"),
+    extraDose: noul("extra_dose"),
+    mistreatment: noul("mistreatment"),
   };
 }

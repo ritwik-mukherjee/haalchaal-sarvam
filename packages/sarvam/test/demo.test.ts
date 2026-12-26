@@ -38,7 +38,7 @@ describe("scenarios", () => {
       const reply = await demo.converse({ system: "", language: s.language, names, turns: [{ role: "parent", text: line.parent.text }] });
       expect(reply.data).toBe(line.reply.text.replace("{weekday}", "சனிக்கிழமை")); // only Appa's lines name the day
       const { data } = await demo.triage(state(line.parent.text));
-      expect(data).toEqual(line.triage);
+      expect(data).toMatchObject(line.triage);
       expectCalibrated(data);
       const english = await demo.translate({ text: reply.data, source: "auto", target: "en-IN" });
       expect(english.data.text).toBe(line.reply.english.replace("{weekday}", "Saturday"));

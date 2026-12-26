@@ -73,9 +73,9 @@ flowchart LR
 
 - **The alert is saved before the reply is written.** If the conversation model fails at the worst moment, the family still gets it, and the parent still hears a safe line.
 - **Prism checks the companion too.** A reply that sounds like dosing advice, makes light of a symptom or asks for money is never spoken.
-- **It watches for scams.** Pressure for money or an OTP is an urgent alert.
+- **It watches for scams, double doses and mistreatment.** Pressure for money or an OTP, a tablet taken twice, or someone hurting them is an urgent alert, each with its own words. A smell of gas gets "go outside", not "sit down".
 - **Missing is not safe.** If Prism does not answer, the screen says nothing was checked.
-- **It knows what does not count.** "I'm not dizzy", a story from 1972 and a neighbour's chest pain should not raise an emergency. 157 labelled sentences test this in Demo Mode, and `npm run check:live` runs the same set through the real Prism.
+- **It knows what does not count.** "I'm not dizzy", a story from 1972 and a neighbour's chest pain should not raise an emergency. Labelled sentences in 11 languages test this in Demo Mode, and `npm run check:live` runs the same set through the real Prism.
 
 Every model, endpoint and setting is in [docs/SARVAM.md](docs/SARVAM.md).
 
@@ -88,7 +88,7 @@ Every model, endpoint and setting is in [docs/SARVAM.md](docs/SARVAM.md).
 
 - **The parent's phone** (`/p/sunita`): one button, very large type, only their own language, and no scores.
 - **Today**: how they are in one sentence, then what to ask, what they asked for, and your calls.
-- **The call**: transcript in both languages with Prism's six answers after every line.
+- **The call**: transcript in both languages with Prism's eight answers after every line. Any finished call can be read again, line by line, from an alert or from its day.
 - **Memories**: their stories in their words, and in their own recorded voice when they told it by microphone.
 - **Medicines**: a prescription scanner that adds nothing until you check it.
 - **Trends**: fourteen days you can read, not only chart.
@@ -108,6 +108,7 @@ More: [architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md
 - **It says what it is.** The companion opens by saying it is a computer helper calling for you.
 - **No cloned voices.** Copying a family member's voice is how older people get defrauded.
 - **Quotes are checked.** Words the parent did not say are dropped.
+- **A surprise stays a surprise.** If she asks to keep a gift from you, that line is left out of the call you read. Nothing about health, safety, money or a low mood is ever left out, and neither is a line Prism did not check.
 - **Private by default.** Data and recordings stay in a local file. In Live Mode, audio, text, scans and the profile go to Sarvam. There is no login, so the server answers this computer only.
 - **Not built yet:** a phone line, automatic scheduling, and alerts by SMS or push. Alerts reach an open dashboard.
 - **Everyone in the sample data is made up.**

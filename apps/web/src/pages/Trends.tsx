@@ -150,6 +150,7 @@ function DayByDay({ days, language }: { days: TrendDay[]; language: LanguageId }
                       {d.quote.english && <p className="text-soft">{d.quote.english}</p>}
                     </blockquote>
                   )}
+                  <Link to={`/calls/${d.callId}`} aria-label={`Read the call of ${day(d.date)}`} className={cx(buttonClass("quiet"), "mt-1")}>Read the call</Link>
                 </div>
               ) : <p className="text-soft">No call</p>}
             </li>
