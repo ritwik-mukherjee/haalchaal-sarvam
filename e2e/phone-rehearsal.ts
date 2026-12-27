@@ -1,7 +1,8 @@
 // A phone call without a phone: this stands in for the phone service (Exotel, or Vobiz with --vobiz) and for the parent, while Sarvam's real models do their part.
 // The parent talks over the companion on purpose. Saves both sides as a recording. Run: npm run phone:rehearse
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -26,8 +27,14 @@ const SCRIPT: { over?: number; text: string }[] = [
   { text: "ठीक है, मैं बैठ गई हूँ।" },
 ];
 const voices = await Promise.all(SCRIPT.map(async ({ text }) => {
-  const { data } = await sarvam.speak({ text, language: "hindi", speaker: "suman_hi_companion" });
-  const { pcm, sampleRate } = pcmOf(Buffer.from(data.audioBase64!, "base64"))!;
+  const kept = join(ROOT, "data/rehearsal-voice", `${createHash("sha256").update(text).digest("hex").slice(0, 12)}.wav`);
+  if (!existsSync(kept)) {
+    const ask = () => sarvam.speak({ text, language: "hindi", speaker: "suman_hi_companion" });
+    const { data } = await ask().catch(ask);
+    mkdirSync(join(ROOT, "data/rehearsal-voice"), { recursive: true });
+    writeFileSync(kept, Buffer.from(data.audioBase64!, "base64"));
+  }
+  const { pcm, sampleRate } = pcmOf(readFileSync(kept))!;
   const from = new Int16Array(new Uint8Array(pcm).buffer), out = new Int16Array(Math.floor(from.length * RATE / sampleRate));
   for (let i = 0; i < out.length; i++) { const at = i * sampleRate / RATE, a = Math.floor(at); out[i] = from[a]! + ((from[a + 1] ?? from[a]!) - from[a]!) * (at - a); }
   return Buffer.from(out.buffer);
@@ -49,6 +56,7 @@ await api("PUT", "/parents/sunita", { ...parent, phone: "98765 43210" });
 console.log("Ringing:", (await api<{ stage: string }>("POST", "/parents/sunita/phone")).stage);
 
 const live = EXOTEL ? new URLSearchParams(await order).get("StreamUrl")! : />(ws[^<]+)</.exec(await (await fetch(JSON.parse(await order).answer_url, { method: "POST" })).text())![1]!;
+await wait(5000); // it rings for a while before anybody picks up
 const ws = new WebSocket(live);
 await new Promise((open) => ws.once("open", open));
 const began = Date.now(), at = () => ((Date.now() - began) / 1000).toFixed(1).padStart(5);
@@ -75,7 +83,7 @@ const finished = new Promise<void>((done) => {
       n++;
       while (queue[0]?.mark) { const name = queue.shift()!.mark; ws.send(JSON.stringify(EXOTEL ? { event: "mark", mark: { name } } : { event: "playedStream", name })); }
       const theirs = queue.shift()?.pcm;
-      if (theirs && !playing) { playing = true; spokeAt = Date.now(); console.log(`${at()}s  companion speaks${stopAsked ? `, ${spokeAt - quietAt} ms after her last word` : ""}`); }
+      if (theirs && !playing) { playing = true; spokeAt = Date.now(); console.log(`${at()}s  companion speaks${stopAsked ? `, ${spokeAt - quietAt} ms after her last word` : `, ${spokeAt - began} ms after she picked up`}`); }
       if (!theirs && playing) { playing = false; quietAt = Date.now(); if (!cleared) endedAt = quietAt; cleared = false; }
       const next = SCRIPT[step];
       if (!speaking && next && (next.over ? playing && Date.now() - spokeAt > next.over * 1000 : !playing && endedAt > stopAsked && Date.now() - quietAt > 900)) {
@@ -96,8 +104,8 @@ ws.close();
 console.log(`${at()}s  she hangs up`);
 let state = await api<{ stage: string; callId: string | null }>("GET", "/parents/sunita/phone");
 for (let i = 0; i < 80 && state.stage !== "done" && state.stage !== "failed"; i++) { await wait(500); state = await api("GET", "/parents/sunita/phone"); }
-const page = await api<{ turns: { role: string; text: string; english: string }[]; alerts: { title: string; severity: string }[]; call: { extraction: { summary: string } } }>("GET", `/calls/${state.callId}`);
-console.log("\nOn record:"); for (const t of page.turns) console.log(`  ${t.role === "parent" ? "Amma     " : "Companion"} ${t.text}\n            ${t.english}`);
+const page = await api<{ turns: { role: string; text: string; english: string; telemetry: { product: string; latencyMs: number }[] }[]; alerts: { title: string; severity: string }[]; call: { extraction: { summary: string } } }>("GET", `/calls/${state.callId}`);
+console.log("\nOn record:"); for (const t of page.turns) console.log(`  ${t.role === "parent" ? "Amma     " : "Companion"} ${t.text}\n            ${t.english}\n            ${t.telemetry.map((m) => `${m.product} ${m.latencyMs} ms`).join(", ")}`);
 console.log("\nAlerts:", page.alerts.map((a) => `${a.title} (${a.severity})`).join(", ") || "none", "\nWrite-up:", page.call.extraction.summary);
 // Amma in the left ear, the companion in the right.
 const both = Buffer.alloc(left.length * FRAME * 2);

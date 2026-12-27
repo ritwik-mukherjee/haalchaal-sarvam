@@ -10,7 +10,7 @@ import { addDays, istDate } from "./time.ts";
 import type { AlertEvent, CallEnd, CallStart, FamilyMessage, Medicine, Memory, Opener, Parent, ReplyCheck, StoredAlert, TalkingPoint, Turn, TurnResult } from "./types.ts";
 
 export type TurnInput =
-  | { kind: "text"; text: string; /** On a phone call Saaras has already heard this. */ heard?: { telemetry: Telemetry; recording: Uint8Array | null } }
+  | { kind: "text"; text: string; /** Told the reply before Prism has checked it, so it can be voiced meanwhile. It must not be played until the turn returns it. */ written?: (reply: string) => void; /** On a phone call Saaras has already heard this. */ heard?: { telemetry: Telemetry; recording: Uint8Array | null } }
   | { kind: "audio"; audio: Uint8Array; mimeType: string; hint?: string }
   | { kind: "scenario"; line: number };
 
@@ -171,7 +171,7 @@ export class CallService {
     }
   }
 
-  async start(parentId: string, scenarioId: string | null): Promise<CallStart> {
+  async start(parentId: string, scenarioId: string | null, forPhone = false): Promise<CallStart> {
     const parent = this.repo.parent(parentId);
     void this.sweep(parentId);
     const scenario = scenarioId ? SCENARIOS.find((s) => s.id === scenarioId) : undefined;
@@ -195,16 +195,20 @@ export class CallService {
       this.repo.setMessageSpoken(taken.id, language, await this.intoTheirLanguage(run, taken.text, language));
     }
     const message = taken && this.repo.messageOfCall(callId);
-    const plain = scenario?.opening ?? { text: openingLine(language, parent.calledAs, parent.childName), english: openingEnglish(parent.calledAs, parent.childName) };
+    const voice = resolveVoice(language, this.voiceFor(parent, language)).gender;
+    const plain = scenario?.opening ?? { text: openingLine(language, parent.calledAs, parent.childName, voice), english: openingEnglish(parent.calledAs, parent.childName, voice) };
     const said = message ? openingWithMessage(language, plain, message) : null;
     const text = said?.text ?? plain.text;
     const [audio, english] = await Promise.all([
-      run.attempt(this.sarvam.speak({ text, language, speaker: this.voiceFor(parent, language) })),
+      run.attempt(this.sarvam.speak({ text, language, speaker: this.voiceFor(parent, language), ...(forPhone ? { forPhone } : {}) })),
       said?.english ?? this.translate(run, text, language, "companion"),
     ]);
     const opening = this.repo.addTurn(callId, { role: "agent", text, english, triage: null, telemetry: run.telemetry, createdAt: this.now().toISOString() });
     return { callId, opening, audio, message, telemetry: run.telemetry, warnings: run.warnings };
   }
+
+  /** On a phone the call is made ready while it rings. It counts from here. */
+  pickedUp = (callId: string): void => this.repo.setCallStart(callId, this.now().toISOString());
 
   /** Null when there is no translation. The message is then read out as it was typed. */
   private intoTheirLanguage(run: Run, text: string, language: LanguageId): Promise<string | null> {
@@ -313,6 +317,7 @@ export class CallService {
       ...(earlier.at(-1)?.role === "agent" ? { companionSaidBefore: earlier.at(-1)!.text } : {}),
     }));
     judged?.catch(() => {}); // awaited next
+    if (input.kind === "text") input.written?.(written ?? prepared);
     let saying = say(written ?? prepared);
     const risk = await judged;
     const replyCheck = written === null ? null : verdictOn(risk, needsCheckedReply(triage ?? net!, due));

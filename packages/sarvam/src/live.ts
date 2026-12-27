@@ -13,7 +13,7 @@ import {
   type Transcription, type TranslateInput, type Translation, type Triage, type TriageInput,
 } from "./types.ts";
 import { parsePrescription, PRESCRIPTION_SCHEMA, VISION_INSTRUCTIONS } from "./vision.ts";
-import { joinBase64Wavs, wavSeconds } from "./wav.ts";
+import { fromMulaw, joinBase64Wavs, wavSeconds, wavOf } from "./wav.ts";
 
 export interface LiveOptions {
   apiKey: string;
@@ -147,7 +147,7 @@ export class LiveSarvamClient implements SarvamClient {
     const { code: languageCode, voices } = LANGUAGES[input.language];
     const wanted = resolveVoice(input.language, input.speaker);
     const model = MODELS.textToSpeech, product = "Bulbul v4 Flash", endpoint = "/text-to-speech";
-    const key = JSON.stringify([wanted.id, input.language, input.text]);
+    const key = JSON.stringify([wanted.id, input.language, input.text, input.forPhone ?? false]);
     const kept = this.clips.get(key);
     if (kept) {
       this.keepClip(key, kept);
@@ -163,12 +163,12 @@ export class LiveSarvamClient implements SarvamClient {
           speaker: speaker as SarvamAI.TextToSpeechSpeaker,
           pace: 0.92, // a little slower, for older ears
           enable_preprocessing: true,
-          speech_sample_rate: 24000,
-          output_audio_codec: "wav",
+          speech_sample_rate: input.forPhone ? 8000 : 24000,
+          output_audio_codec: input.forPhone ? "mulaw" : "wav",
         }, { timeoutInSeconds: 10 + Math.ceil(text.length / 50), maxRetries: 0 });
         const audio = response.audios?.[0];
         if (!audio) throw new UnusableReply("Bulbul v4 Flash returned no audio.");
-        return audio;
+        return input.forPhone ? Buffer.from(wavOf(fromMulaw(Buffer.from(audio, "base64")), 8000)).toString("base64") : audio;
       };
       const [opening, ...rest] = chunkText(input.text, TTS_CHUNK);
       // Sarvam renames voices now and then. The first piece finds one that works, and the rest use the same one.

@@ -75,7 +75,7 @@ describe("a message read out", () => {
     expect(text).toContain(`: ${spoken} `);
     expect(text).toContain("Aarav");
     expect(text.match(/\?/g)).toHaveLength(1);
-    expect(english).toBe("Namaste Amma! This is HaalChaal, a computer helper calling for Rohan. After we talk, I'll tell Rohan how you are. There is a message from Aarav: I scored. Would you like to say something back?");
+    expect(english).toBe("Namaste Amma! I'm Meena, an AI companion. Rohan asked me to see how you are. There is a message from Aarav: I scored. Would you like to say something back?");
   });
   it("without a translation it is read as it was written", () => {
     expect(openingWithMessage("tamil", { text: "வணக்கம்!", english: "Vanakkam!" }, { from: "Aarav", text: "I won!", spoken: null }).text).toContain(": I won! ");

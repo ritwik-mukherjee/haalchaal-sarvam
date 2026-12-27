@@ -4,7 +4,7 @@ import { CallService } from "../../../apps/server/src/calls.ts";
 import { openDatabase } from "../../../apps/server/src/db.ts";
 import { Repo } from "../../../apps/server/src/repo.ts";
 import { seedIfEmpty } from "../../../apps/server/src/seed.ts";
-import { chunkText, joinBase64Wavs, joinWavs, LANGUAGE_IDS, LANGUAGES, LiveSarvamClient, SCENARIOS, wavSeconds } from "../src/index.ts";
+import { chunkText, joinBase64Wavs, joinWavs, LANGUAGE_IDS, LANGUAGES, LiveSarvamClient, pcmOf, SCENARIOS, wavSeconds } from "../src/index.ts";
 
 function makeWav(seconds: number, { rate = 24000, extraChunk = false, streamed = false } = {}): Uint8Array {
   const pcm = Buffer.alloc(Math.round(seconds * rate) * 2, 7);
@@ -84,6 +84,15 @@ describe("the voice list", () => {
 });
 
 describe("speak", () => {
+  it("asks for small phone sound on a phone call, and hands it on as an ordinary clip", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const { client } = voices((body) => { asked.push(body as never); return [200, { request_id: "r", audios: [base64(new Uint8Array([0xff, 0x80, 0x00, 0xf0]))] }]; });
+    const { data } = await client.speak({ text: "नमस्ते", language: "hindi", forPhone: true });
+    expect(asked[0]).toMatchObject({ speech_sample_rate: 8000, output_audio_codec: "mulaw" });
+    const { pcm, sampleRate } = pcmOf(Buffer.from(data.audioBase64!, "base64"))!;
+    expect(sampleRate).toBe(8000);
+    expect([...new Int16Array(new Uint8Array(pcm).buffer)]).toEqual([0, 32124, -32124, 120]); // the values in the G.711 table
+  });
   it("tries the language's other voices when one is refused, matching gender first, and reports the one used", async () => {
     const { client, spoken } = voices((b) => (b.speaker === "nimisha_ml_companion" ? good : badSpeaker));
     const { data } = await client.speak({ text: "നമസ്കാരം", language: "malayalam" });

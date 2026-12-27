@@ -1,4 +1,4 @@
-const LABEL = /^\s*(?:haalchaal|companion|assistant|ai|हालचाल)\s*[:：-]\s*/i;
+const LABEL = /^\s*(?:haalchaal|companion|assistant|ai|हालचाल|meena|mohan|मीना|मोहन)\s*[:：-]\s*/i;
 
 /**
  * Turns a model reply into something that can be read aloud.

@@ -4,7 +4,7 @@ import { resample, type SarvamClient } from "@haalchaal/sarvam";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { CallService, Log } from "../calls.ts";
 import { HttpError } from "../http-error.ts";
-import type { Parent, PhoneState } from "../types.ts";
+import type { CallStart, Parent, PhoneState } from "../types.ts";
 import type { Carrier } from "./carrier.ts";
 import { type Line, PhoneConversation } from "./conversation.ts";
 import { indianNumber } from "./words.ts";
@@ -15,7 +15,7 @@ export interface PhoneConfig {
   publicUrl: string;
   port: number;
 }
-interface Ringing { token: string; parent: Parent; service: string | null; stage: PhoneState["stage"]; callId: string | null; note: string | null; taken: boolean; conversation: PhoneConversation | null; hangUp: (() => void) | null; timer: NodeJS.Timeout | undefined }
+interface Ringing { /** The first line, voiced before the phone rings, so nobody picks up to silence. */ opening: Promise<CallStart>; token: string; parent: Parent; service: string | null; stage: PhoneState["stage"]; callId: string | null; note: string | null; taken: boolean; conversation: PhoneConversation | null; hangUp: (() => void) | null; timer: NodeJS.Timeout | undefined }
 
 const RING_SECONDS = 45;
 const CALL_SECONDS = 15 * 60;
@@ -43,8 +43,18 @@ export class PhoneDesk {
     const { ready, why, stage } = this.state(parent);
     if (!ready) throw new HttpError(409, why!);
     if (BUSY.has(stage)) throw new HttpError(409, `A call to ${parent.calledAs} is already going on.`);
-    const call: Ringing = { token: randomBytes(24).toString("hex"), parent, service: null, stage: "ringing", callId: null, note: null, taken: false, conversation: null, hangUp: null, timer: undefined };
+    const opening = this.calls.start(parent.id, null, true);
+    const call: Ringing = { opening, token: randomBytes(24).toString("hex"), parent, service: null, stage: "ringing", callId: null, note: null, taken: false, conversation: null, hangUp: null, timer: undefined };
     this.current.set(parent.id, call);
+    // A connection too weak to voice one line cannot carry a call, and an older person must not pick up to silence.
+    const voiced = await opening.then((start) => start.audio !== null, () => false);
+    if (call.stage !== "ringing") return this.state(parent); // called off meanwhile
+    if (!voiced) {
+      call.stage = "failed";
+      call.note = "Sarvam could not be reached in time, so nobody was rung. Check this computer's internet and try again.";
+      this.forget(call);
+      return this.state(parent);
+    }
     // In case the phone service never says how it ended.
     call.timer = setTimeout(() => this.unanswered(call), (RING_SECONDS + 20) * 1000);
     try {
@@ -54,6 +64,7 @@ export class PhoneDesk {
     } catch (error) {
       clearTimeout(call.timer);
       call.stage = "failed";
+      this.forget(call);
       call.note = error instanceof HttpError ? error.message : "The phone service could not be reached. Try again.";
       this.log.error(`phone: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -109,6 +120,11 @@ export class PhoneDesk {
     clearTimeout(call.timer);
     if (call.taken || call.stage !== "ringing") return;
     call.stage = "unanswered";
+    this.forget(call);
+  }
+  /** Nobody picked up, so the call that was made ready leaves no trace, and a family message waits for the next one. */
+  private forget(call: Ringing): void {
+    void call.opening.then((start) => this.calls.end(start.callId)).catch(() => {});
   }
 
   private connect(call: Ringing, ws: WebSocket): void {
@@ -156,7 +172,7 @@ export class PhoneDesk {
       };
       call.stage = "talking";
       call.conversation = new PhoneConversation(call.parent, line, this.calls, this.sarvam, this.log);
-      call.conversation.begin().catch((error: unknown) => {
+      call.conversation.begin(call.opening.then((start) => { this.calls.pickedUp(start.callId); return start; })).catch((error: unknown) => {
         this.log.error(`phone: ${error instanceof Error ? error.message : String(error)}`);
         call.note = "The companion could not start talking.";
         hangUp();
@@ -167,6 +183,7 @@ export class PhoneDesk {
       clearTimeout(limit); clearTimeout(early); clearTimeout(pump);
       call.hangUp = null;
       call.stage = "writing";
+      if (!call.conversation) this.forget(call);
       void (call.conversation?.close() ?? Promise.resolve(null)).then(
         (id) => { call.callId = id; call.stage = call.note ? "failed" : "done"; },
         (error: unknown) => { this.log.error(`phone: ${String(error)}`); call.stage = "failed"; call.note = "The call could not be written up."; });

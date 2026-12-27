@@ -5,11 +5,15 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
+import { Agent, setGlobalDispatcher } from "undici";
 import { createApp } from "./app.ts";
 import { loadConfig, ROOT } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import type { PhoneDesk } from "./phone/desk.ts";
 import { seedIfEmpty } from "./seed.ts";
+
+// Node drops an idle connection after 4 seconds, and a pause in a call is longer. A new one costs up to a second at every step of a reply.
+setGlobalDispatcher(new Agent({ keepAliveTimeout: 45_000 }));
 
 const config = loadConfig();
 const db = openDatabase(config.dbPath);

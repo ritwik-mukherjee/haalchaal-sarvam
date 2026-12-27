@@ -219,8 +219,8 @@ describe("what the models are told", () => {
   });
   it("the opening line of an unscripted call says who is calling and for whom", async () => {
     const { body } = await world().api<CallStart>("POST", "/calls", { parentId: "sunita" });
-    expect(body.opening.text).toMatch(/हालचाल.*Rohan.*computer/);
-    expect(body.opening.english).toMatch(/computer helper calling for Rohan/);
+    expect(body.opening.text).toMatch(/मीना.*AI.*Rohan/);
+    expect(body.opening.english).toMatch(/I'm Meena, an AI companion\. Rohan asked me/);
   });
 });
 

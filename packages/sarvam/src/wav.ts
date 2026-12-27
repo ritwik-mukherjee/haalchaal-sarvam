@@ -77,3 +77,13 @@ export function resample(pcm: Uint8Array, from: number, to: number): Uint8Array 
   }
   return out;
 }
+
+/** Phone sound (G.711 µ-law, one byte a sample) as 16-bit samples. A file header, if there is one, is skipped. */
+export function fromMulaw(bytes: Uint8Array): Uint8Array {
+  const sound = parseWav(bytes)?.pcm ?? bytes, out = new Uint8Array(sound.length * 2), v = new DataView(out.buffer);
+  sound.forEach((byte, i) => {
+    const b = ~byte & 0xff, size = ((((b & 0x0f) << 3) + 0x84) << ((b & 0x70) >> 4)) - 0x84;
+    v.setInt16(i * 2, b & 0x80 ? -size : size, true);
+  });
+  return out;
+}

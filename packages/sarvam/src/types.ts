@@ -63,6 +63,8 @@ export interface SpeakInput {
   text: string;
   language: LanguageId;
   speaker?: string;
+  /** The sound an ordinary phone line carries (8 kHz, µ-law): a sixth of the size, so it arrives sooner on a weak connection. */
+  forPhone?: boolean;
 }
 export interface Speech {
   /** Base64 WAV. Null in Demo Mode, where the browser speaks instead. */

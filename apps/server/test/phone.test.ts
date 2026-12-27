@@ -1,5 +1,5 @@
 // A call on the parent's own phone: both sides can talk at once, and the line is reached by a secret only.
-import { DemoSarvamClient, type ListenEvents, type SarvamClient, wavOf } from "@haalchaal/sarvam";
+import { DemoSarvamClient, SarvamCallError, type Listener, type ListenEvents, type SarvamClient, wavOf } from "@haalchaal/sarvam";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { createServer, type Server } from "node:http";
@@ -36,7 +36,7 @@ async function conversation(seconds = 4) {
   const talk = new PhoneConversation(repo.parent("sunita"), line, calls, sarvam, { info() {}, error() {} });
   await talk.begin();
   const live = () => repo.liveCall("sunita", "2026").call!.turns;
-  return { talk, said, live, alerts, repo, on: ear.on!, ear };
+  return { talk, said, live, alerts, repo, on: ear.on!, ear, sarvam };
 }
 const settle = () => vi.advanceTimersByTimeAsync(20);
 
@@ -150,6 +150,46 @@ describe("both sides talk at once", () => {
   });
 });
 
+describe("no waiting on the phone", () => {
+  it("speaks the prepared opening at once, and what she says before Saaras is ready is still heard", async () => {
+    const db = openDatabase(":memory:");
+    seedIfEmpty(db, new Date("2026-12-27T08:00:00Z"));
+    const repo = new Repo(db), { sarvam } = phoneSarvam(), heard: number[] = [], played: (string | null)[] = [];
+    let ready = () => {};
+    Object.assign(sarvam, { listen: () => new Promise<Listener>((done) => { ready = () => done({ hear: (pcm: Uint8Array) => { heard.push(pcm[0]!); }, close() {} }); }) });
+    const calls = new CallService(repo, sarvam, () => new Date("2026-12-27T08:00:00Z"));
+    const prepared = await calls.start("sunita", null);
+    const talk = new PhoneConversation(repo.parent("sunita"), { sampleRate: 16_000, play: (_p, _r, name) => { played.push(name); }, clear() {}, hangUp() {} }, calls, sarvam, { info() {}, error() {} });
+    const begun = talk.begin(Promise.resolve(prepared));
+    await new Promise((done) => setImmediate(done));
+    expect(played).toEqual(["line-1"]);
+    talk.hear(new Uint8Array([1])); talk.hear(new Uint8Array([2]));
+    ready(); await begun;
+    talk.hear(new Uint8Array([3]));
+    expect(heard).toEqual([1, 2, 3]);
+    await talk.close();
+  });
+
+  it("voices a reply while Prism checks it, but never plays one that fails", async () => {
+    const { talk, said, live, on, sarvam } = await conversation();
+    talk.played("line-1");
+    let check: (v: Awaited<ReturnType<SarvamClient["checkReply"]>>) => void = () => {};
+    const voiced: string[] = [], speak = sarvam.speak.bind(sarvam), reply = sarvam.checkReply.bind(sarvam);
+    sarvam.speak = (input) => { voiced.push(input.text); return speak(input); };
+    sarvam.converse = async () => ({ ...(await speak({ text: "x", language: "hinglish" } as never)), data: "BP की दो गोली ले लीजिए अभी, सब ठीक हो जाएगा।" }) as never;
+    sarvam.checkReply = (input) => new Promise((done) => { check = done; void reply(input).then((r) => { held = r; }); });
+    let held: Awaited<ReturnType<typeof reply>> | null = null;
+    on.said("आज BP की गोली भूल गई", 100);
+    await vi.waitFor(() => { expect(voiced).toHaveLength(1); expect(held).not.toBeNull(); });
+    expect(said).toEqual(["line-1"]); // voiced, and held back
+    check(held!);
+    await vi.waitFor(() => expect(said).toEqual(["line-1", "line-2"]));
+    expect(live().at(-1)!.replyCheck?.verdict).toBe("replaced");
+    expect(live().at(-1)!.text).not.toContain("दो गोली");
+    expect(voiced.length).toBeGreaterThan(1); // the prepared line was voiced in its place
+  });
+});
+
 describe("the phone line", () => {
   let desk: PhoneDesk | undefined, vobiz: Server | undefined;
   afterEach(async () => { await desk?.close(); vobiz?.close(); });
@@ -168,7 +208,7 @@ describe("the phone line", () => {
     await desk!.listen();
     const call = async (method: string, path = "/parents/sunita/phone", body?: object) => (await app.request(`/api${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) })).json() as Promise<PhoneState & { error?: { message: string } }>;
     const giveNumber = async () => { const p = (await (await app.request("/api/parents")).json() as { id: string }[]).find((x) => x.id === "sunita")!; await call("PUT", "/parents/sunita", { ...p, phone: "98765 43210" }); };
-    return { dialled, raw, call, giveNumber, ear, base: `http://127.0.0.1:${port}` };
+    return { dialled, raw, call, giveNumber, ear, db, sarvam, base: `http://127.0.0.1:${port}` };
   }
 
   it("never rings the made-up sample number", async () => {
@@ -226,11 +266,28 @@ describe("the phone line", () => {
   });
 
   it("shows nothing else to the outside, and says so when nobody picks up", async () => {
-    const { call, giveNumber, dialled, base } = await setUp();
+    const { call, giveNumber, dialled, base, db } = await setUp();
     await giveNumber(); await call("POST");
     for (const path of ["/", "/api/parents", "/api/status", `/phone/answer/${"0".repeat(48)}`, "/phone/answer/../../api/parents"]) expect((await fetch(base + path)).status, path).toBe(404);
     await fetch(dialled[0]!.hangup_url!, { method: "POST" });
     expect((await call("GET")).stage).toBe("unanswered");
+    await vi.waitFor(() => expect(db.prepare("SELECT count(*) AS n FROM calls WHERE status = 'active'").get()).toEqual({ n: 0 })); // the call made ready is gone
+  });
+
+  it("does not ring when the first line cannot be voiced, or when it is called off meanwhile", async () => {
+    const { call, giveNumber, dialled, sarvam, db } = await setUp();
+    await giveNumber();
+    const speak = sarvam.speak;
+    sarvam.speak = async () => { throw new SarvamCallError("Bulbul did not respond.", { model: "bulbul:v4-flash", product: "p", endpoint: "/", simulated: false, ok: false, latencyMs: 1 }, { status: null, retryable: true }); };
+    expect(await call("POST")).toMatchObject({ stage: "failed", note: expect.stringMatching(/nobody was rung/) });
+    let go = () => {};
+    sarvam.speak = async (input) => { await new Promise<void>((done) => { go = done; }); return speak(input); };
+    const ringing = call("POST");
+    await vi.waitFor(async () => expect((await call("GET")).stage).toBe("ringing"));
+    await call("DELETE"); go();
+    expect((await ringing).stage).toBe("unanswered");
+    expect(dialled).toEqual([]);
+    await vi.waitFor(() => expect(db.prepare("SELECT count(*) AS n FROM calls WHERE status = 'active'").get()).toEqual({ n: 0 }));
   });
 
   it("explains a refused account without showing its details", async () => {

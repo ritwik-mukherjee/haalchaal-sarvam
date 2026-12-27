@@ -142,6 +142,7 @@ export class Repo {
       c.endedAt, JSON.stringify(c.extraction), JSON.stringify(c.highlights), c.triage ? JSON.stringify(c.triage) : null, JSON.stringify(c.talkingPoints), id);
   }
   /** For a call where the parent never spoke. A message read out to nobody goes back to waiting. */
+  setCallStart(id: string, at: string) { this.run("UPDATE calls SET started_at=? WHERE id=? AND status='active'", at, id); }
   deleteCall(id: string) {
     this.atomically(() => {
       this.run("UPDATE messages SET delivered_at=NULL, call_id=NULL WHERE call_id=?", id);

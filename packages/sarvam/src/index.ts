@@ -9,7 +9,7 @@ export { SarvamCallError } from "./errors.ts";
 export { SCENARIOS, type Scenario, type ScenarioLine } from "./scenarios.ts";
 export { DEMO_MESSAGES, type PresetMessage } from "./messages.ts";
 export { isSmallTalk } from "./extraction.ts";
-export { nativeAddress, openingEnglish, openingLine, openingWithMessage, renderReply, type Intent } from "./replies.ts";
+export { companionName, nativeAddress, openingEnglish, openingLine, openingWithMessage, renderReply, type Intent } from "./replies.ts";
 export { OPENS, triageState } from "./prism.ts";
 export { addByDefault, differentPatient } from "./vision.ts";
 export { DEMO_PRESCRIPTIONS } from "./samples.ts";

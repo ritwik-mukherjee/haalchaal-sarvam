@@ -2,7 +2,7 @@
 
 Amma needs no app, no internet and no smartphone. Her phone rings, she picks up, and she talks. She can talk over the companion at any moment, and it stops to listen.
 
-**What has been tested, on 27 December 2026.** The whole call runs against Sarvam's real models, with a stand-in for each phone service and Bulbul's voice as the parent. It has not yet been carried by a real phone line.
+**What has been tested, on 27 December 2026.** The whole call runs against Sarvam's real models, with a stand-in for each phone service and Bulbul's voice as the parent. One real call has been placed through Exotel's trial: the phone rang and was answered, and was put down before anything was said back.
 
 ## Hear it without a phone line
 
@@ -43,6 +43,15 @@ If the call is refused, Exotel may need to switch on its live voice feature, Age
 [Vobiz](https://www.vobiz.ai) is the phone service [Sarvam documents](https://docs.sarvam.ai/api/integration/build-voice-agent-with-vobiz). It is paid, beyond a trial whose limits we could not confirm, and it has [an identity check](https://www.vobiz.ai/docs/compliance/india/kyc), and it has no limit on which numbers it rings. Fill in `VOBIZ_AUTH_ID`, `VOBIZ_AUTH_TOKEN` and `VOBIZ_NUMBER` instead. If both are filled in, Exotel is used.
 
 The computer has to stay on during the call. If you have your own public address, set `PHONE_PUBLIC_URL` to it, point it at port 8790 (`PHONE_PORT`) and use `npm start`.
+
+## Keeping the wait short
+
+- The first line is written and voiced before the phone rings, so nobody picks up to silence. If that fails, nobody is rung.
+- The voice is made while Prism is still checking the reply. If the reply fails, that sound is thrown away and never played.
+- Sound is asked for in the format a phone line carries, a sixth of the size.
+- Connections to Sarvam stay open between one reply and the next.
+
+The rest is the internet connection of this computer. Use good Wi-Fi or a cable. Do not use a hotspot from the phone that is being rung: many phones pause their internet during a call.
 
 ## How both sides can talk at once
 

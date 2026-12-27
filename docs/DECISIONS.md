@@ -5,7 +5,7 @@ The choices that shaped HaalChaal, and why. How the pieces fit together is in [A
 ## The product
 
 - **It exists to cause a real call.** The main button on a good day is "Call Amma", not "start the AI". The app counts the calls the family makes, and an alert is settled by ringing.
-- **The companion says what it is.** It opens by saying it is a computer helper calling for the child. It never promises a secret it will not keep. A happy surprise stays one: the write-up says only that there is something to look forward to.
+- **The companion says what it is.** It has a first name (Meena, or Mohan with a man's voice) and opens by asking about the parent's day, but the same line says it is an AI and who asked it to call. If it is taken for a person, it says so again. It never promises a secret it will not keep. A happy surprise stays one: the write-up says only that there is something to look forward to.
 - **No voice cloning.** Making the companion sound like the parent's child would be easy, and it is exactly how older people are defrauded.
 - **The parent sees no scores.** Their screen has one button, their own language, and the last thing said.
 - **Appa is told what day it is, every time he asks.** The companion never quizzes a confused person.

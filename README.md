@@ -110,7 +110,7 @@ More: [architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md
 ## Safety and honesty
 
 - **Not a medical device.** Mood and recall scores are estimates from conversation.
-- **It says what it is.** The companion opens by saying it is a computer helper calling for you.
+- **It says what it is.** The companion has a plain first name, and opens by saying it is an AI and that you asked it to call.
 - **No cloned voices.** Copying a family member's voice is how older people get defrauded.
 - **Quotes are checked.** Words the parent did not say are dropped.
 - **A surprise stays a surprise.** If she asks to keep a gift from you, that line is left out of the call you read. Nothing about health, safety, money or a low mood is ever left out, and neither is a line Prism did not check.

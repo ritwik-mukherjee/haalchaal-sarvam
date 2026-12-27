@@ -16,8 +16,8 @@ export interface ListenEvents {
 export interface ListenInput { language: LanguageId; keyterms?: string[]; sampleRate: 8000 | 16000 }
 export interface Listener { hear(pcm: Uint8Array): void; close(): void }
 
-/** Older people pause in the middle of a sentence. A shorter silence would answer them too early. */
-const SILENCE_MS = 800;
+/** Older people pause in the middle of a sentence. If they go on, the reply being prepared is dropped, so this can be short. */
+const SILENCE_MS = 600;
 
 /** One open connection to Saaras for a whole call, so it keeps hearing while the companion speaks. PCM, 16-bit, mono. */
 export async function openListener(sdk: SarvamAIClient, apiKey: string, input: ListenInput, on: ListenEvents): Promise<Listener> {
