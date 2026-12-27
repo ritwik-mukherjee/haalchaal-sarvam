@@ -1,31 +1,31 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { SarvamClient } from "@haalchaal/sarvam";
-import { type RawData, type WebSocket, WebSocketServer } from "ws";
+import { resample, type SarvamClient } from "@haalchaal/sarvam";
+import { type WebSocket, WebSocketServer } from "ws";
 import type { CallService, Log } from "../calls.ts";
 import { HttpError } from "../http-error.ts";
 import type { Parent, PhoneState } from "../types.ts";
+import type { Carrier } from "./carrier.ts";
 import { type Line, PhoneConversation } from "./conversation.ts";
 import { indianNumber } from "./words.ts";
 
 export interface PhoneConfig {
-  authId: string; authToken: string;
-  /** The rented number that shows on the parent's phone. */
-  from: string;
+  carrier: Carrier;
   /** Where the phone service can reach this computer: https, and only the small server below. */
   publicUrl: string;
   port: number;
-  /** Replaced in tests and in the rehearsal. */
-  apiUrl?: string;
 }
 interface Ringing { token: string; parent: Parent; service: string | null; stage: PhoneState["stage"]; callId: string | null; note: string | null; taken: boolean; conversation: PhoneConversation | null; hangUp: (() => void) | null; timer: NodeJS.Timeout | undefined }
 
 const RING_SECONDS = 45;
 const CALL_SECONDS = 15 * 60;
+/** Sound is sent this far ahead of being heard. Further ahead, a phone service may drop it. */
+const AHEAD_MS = 3000;
+const PIECE_MS = 100;
 const BUSY = new Set<PhoneState["stage"]>(["ringing", "talking", "writing"]);
 const IDLE = { stage: "idle", callId: null, note: null } as const;
 
-/** Rings the parent's own phone through Vobiz, and carries the sound both ways. */
+/** Rings the parent's own phone through a phone service, and carries the sound both ways. */
 export class PhoneDesk {
   private readonly current = new Map<string, Ringing>();
   private server: Server | null = null;
@@ -48,12 +48,9 @@ export class PhoneDesk {
     // In case the phone service never says how it ended.
     call.timer = setTimeout(() => this.unanswered(call), (RING_SECONDS + 20) * 1000);
     try {
-      const { request_uuid: id } = await this.vobiz<{ request_uuid?: string }>("POST", "", {
-        from: this.config!.from.replace(/\D/g, ""), to: indianNumber(parent.phone)!,
-        answer_url: this.url("answer", call), answer_method: "POST", hangup_url: this.url("ended", call), hangup_method: "POST",
-        ring_timeout: RING_SECONDS, time_limit: CALL_SECONDS,
-      });
-      call.service = typeof id === "string" ? id : null;
+      call.service = await this.config!.carrier.dial({
+        to: indianNumber(parent.phone)!, answerUrl: this.url("answer", call), endedUrl: this.url("ended", call), liveUrl: this.live(call), ringSeconds: RING_SECONDS, callSeconds: CALL_SECONDS,
+      }, this.log);
     } catch (error) {
       clearTimeout(call.timer);
       call.stage = "failed";
@@ -67,7 +64,7 @@ export class PhoneDesk {
     const call = this.current.get(parent.id);
     if (call?.hangUp) call.hangUp();
     else if (call?.stage === "ringing") {
-      if (call.service) await this.vobiz("DELETE", `${call.service}/`).catch(() => {});
+      if (call.service) await this.config!.carrier.cancel?.(call.service, this.log).catch(() => {});
       this.unanswered(call);
     }
     return this.state(parent);
@@ -82,9 +79,8 @@ export class PhoneDesk {
       const [kind, call] = this.find(request);
       if (!call || (request.method !== "POST" && request.method !== "GET")) return void response.writeHead(404).end();
       if (kind === "answer" && !call.taken) {
-        const live = this.url("live", call).replace(/^http/, "ws");
         return void response.writeHead(200, { "content-type": "application/xml" }).end(
-          `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-l16;rate=16000">${live}</Stream></Response>`);
+          `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-l16;rate=16000">${this.live(call)}</Stream></Response>`);
       }
       if (kind === "ended") { if (!call.taken) this.unanswered(call); return void response.writeHead(200).end(); }
       response.writeHead(404).end();
@@ -104,6 +100,7 @@ export class PhoneDesk {
   }
 
   private url = (kind: "answer" | "ended" | "live", call: Ringing) => `${this.config!.publicUrl.replace(/\/+$/, "")}/phone/${kind}/${call.token}`;
+  private live = (call: Ringing) => this.url("live", call).replace(/^http/, "ws");
   private find(request: IncomingMessage): [string, Ringing | undefined] {
     const [, kind = "", token] = /^\/phone\/(answer|ended|live)\/([0-9a-f]{48})(?:\?|$)/.exec(request.url ?? "") ?? [];
     return [kind, token ? [...this.current.values()].find((c) => c.token === token) : undefined];
@@ -116,32 +113,45 @@ export class PhoneDesk {
 
   private connect(call: Ringing, ws: WebSocket): void {
     clearTimeout(call.timer);
+    const { carrier } = this.config!;
     let stream = "";
-    const send = (message: object) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ ...message, streamId: stream })); };
+    const send = (message: object) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message)); };
+    // Sound goes out at about the speed it is heard, so an interruption drops what was not sent yet.
+    let queue: { message: object; ms: number }[] = [], heardUntil = 0, pump: NodeJS.Timeout | undefined;
+    const flow = () => {
+      clearTimeout(pump);
+      while (queue.length && heardUntil - Date.now() < AHEAD_MS) {
+        const { message, ms } = queue.shift()!;
+        send(message);
+        heardUntil = Math.max(heardUntil, Date.now()) + ms;
+      }
+      if (queue.length) pump = setTimeout(flow, PIECE_MS);
+    };
     // Without a next step, stopping the stream ends the phone call too.
-    const hangUp = call.hangUp = () => { send({ event: "stop" }); setTimeout(() => ws.terminate(), 1500).unref(); };
+    const hangUp = call.hangUp = () => { send(carrier.stop(stream)); setTimeout(() => ws.terminate(), 1500).unref(); };
     const limit = setTimeout(hangUp, CALL_SECONDS * 1000);
     const early = setTimeout(hangUp, 15_000); // connected, but no call followed
-    ws.on("message", (raw: RawData) => {
-      let message: { event?: string; name?: string; start?: { streamId?: string; mediaFormat?: { encoding?: string; sampleRate?: number } }; media?: { payload?: string } };
-      try { message = JSON.parse(String(raw)) as typeof message; } catch { return; }
-      if (message.event === "media") return void (message.media?.payload && call.conversation?.hear(Buffer.from(message.media.payload, "base64")));
-      if (message.event === "playedStream") return void (message.name && call.conversation?.played(message.name));
-      if (message.event !== "start" || call.conversation) return;
+    ws.on("message", (raw) => {
+      const heard = carrier.heard(String(raw));
+      if (heard?.kind === "sound") return call.conversation?.hear(heard.pcm);
+      if (heard?.kind === "played") return call.conversation?.played(heard.name);
+      if (!heard || call.conversation) return;
       clearTimeout(early);
-      stream = message.start?.streamId ?? "";
-      const { encoding, sampleRate } = message.start?.mediaFormat ?? {};
-      if (!encoding?.includes("l16") || (sampleRate !== 8000 && sampleRate !== 16000)) {
-        this.log.error(`phone: unexpected sound format ${encoding} ${sampleRate}`);
+      stream = heard.stream;
+      const { sampleRate } = heard;
+      if (sampleRate !== 8000 && sampleRate !== 16000) {
+        this.log.error(`phone: unexpected sound rate ${sampleRate}`);
         call.note = "The phone service sent sound HaalChaal cannot read.";
         return hangUp();
       }
       const line: Line = {
-        sampleRate, hangUp, clear: () => send({ event: "clearAudio" }),
-        play(pcm, rate, name) {
-          const step = rate / 5 * 2; // a fifth of a second
-          for (let at = 0; at < pcm.length; at += step) send({ event: "playAudio", media: { contentType: "audio/x-l16", sampleRate: rate, payload: Buffer.from(pcm.subarray(at, at + step)).toString("base64") } });
-          if (name) send({ event: "checkpoint", name });
+        sampleRate, hangUp,
+        clear() { queue = []; heardUntil = 0; send(carrier.clear(stream)); },
+        play(sound, soundRate, name) {
+          const rate = carrier.oneRate ? sampleRate : soundRate, pcm = resample(sound, soundRate, rate), step = (rate * 2 * PIECE_MS) / 1000;
+          for (let at = 0; at < pcm.length; at += step) queue.push({ message: carrier.sound(stream, pcm.subarray(at, at + step), rate), ms: PIECE_MS });
+          if (name) queue.push({ message: carrier.mark(stream, name), ms: 0 });
+          flow();
         },
       };
       call.stage = "talking";
@@ -154,26 +164,12 @@ export class PhoneDesk {
     });
     ws.on("error", (error) => this.log.error(`phone: ${error.message}`));
     ws.on("close", () => {
-      clearTimeout(limit); clearTimeout(early);
+      clearTimeout(limit); clearTimeout(early); clearTimeout(pump);
       call.hangUp = null;
       call.stage = "writing";
       void (call.conversation?.close() ?? Promise.resolve(null)).then(
         (id) => { call.callId = id; call.stage = call.note ? "failed" : "done"; },
         (error: unknown) => { this.log.error(`phone: ${String(error)}`); call.stage = "failed"; call.note = "The call could not be written up."; });
     });
-  }
-
-  private async vobiz<T>(method: "POST" | "DELETE", path: string, body?: object): Promise<T> {
-    const { authId, authToken, apiUrl = "https://api.vobiz.ai" } = this.config!;
-    const response = await fetch(`${apiUrl}/api/v1/Account/${encodeURIComponent(authId)}/Call/${path}`, {
-      method, signal: AbortSignal.timeout(15_000), headers: { "X-Auth-ID": authId, "X-Auth-Token": authToken, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      this.log.error(`phone: Vobiz answered ${response.status}: ${text.slice(0, 300)}`);
-      throw new HttpError(502, response.status === 401 || response.status === 403 ? "The phone service did not accept the account details in .env."
-        : response.status === 402 ? "The phone account has no credit left." : response.status === 429 ? "The phone service is busy. Try again in a minute." : "The phone service refused the call. The reason is in the server's log.");
-    }
-    try { return JSON.parse(text) as T; } catch { return {} as T; }
   }
 }

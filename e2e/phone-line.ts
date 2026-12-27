@@ -5,8 +5,12 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 process.loadEnvFile(resolve(ROOT, ".env"));
-const missing = ["SARVAM_API_KEY", "VOBIZ_AUTH_ID", "VOBIZ_AUTH_TOKEN", "VOBIZ_NUMBER"].filter((name) => !process.env[name]?.trim());
-if (missing.length) { console.error(`Add ${missing.join(", ")} to .env first. The steps are in docs/PHONE.md.`); process.exit(1); }
+const missing = (...names: string[]) => names.filter((name) => !process.env[name]?.trim());
+const forExotel = missing("SARVAM_API_KEY", "EXOTEL_SID", "EXOTEL_API_KEY", "EXOTEL_API_TOKEN", "EXOTEL_NUMBER");
+if (forExotel.length && missing("SARVAM_API_KEY", "VOBIZ_AUTH_ID", "VOBIZ_AUTH_TOKEN", "VOBIZ_NUMBER").length) {
+  console.error(`Add ${forExotel.join(", ")} to .env first. The steps are in docs/PHONE.md.`);
+  process.exit(1);
+}
 if (spawnSync("cloudflared", ["--version"]).error) { console.error("Install cloudflared first: brew install cloudflared"); process.exit(1); }
 
 const port = process.env.PHONE_PORT?.trim() || "8790";

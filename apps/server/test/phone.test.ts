@@ -8,6 +8,7 @@ import { createApp } from "../src/app.ts";
 import { CallService } from "../src/calls.ts";
 import { openDatabase } from "../src/db.ts";
 import { type Line, PhoneConversation } from "../src/phone/conversation.ts";
+import { type Carrier, exotel, vobiz as vobizLine } from "../src/phone/carrier.ts";
 import type { PhoneDesk } from "../src/phone/desk.ts";
 import { indianNumber, isEcho, isGoOn, saysGoodbye } from "../src/phone/words.ts";
 import { Repo } from "../src/repo.ts";
@@ -153,19 +154,21 @@ describe("the phone line", () => {
   let desk: PhoneDesk | undefined, vobiz: Server | undefined;
   afterEach(async () => { await desk?.close(); vobiz?.close(); });
 
-  async function setUp(status = 201) {
-    const dialled: Record<string, string>[] = [];
-    vobiz = createServer((q, r) => { let b = ""; q.on("data", (d) => { b += d; }).on("end", () => { if (b) dialled.push(JSON.parse(b)); r.writeHead(status).end('{"request_uuid":"u1"}'); }); });
+  async function setUp(status = 201, make?: (apiUrl: string) => Carrier) {
+    const dialled: Record<string, string>[] = [], raw: string[] = [];
+    vobiz = createServer((q, r) => { let b = ""; q.on("data", (d) => { b += d; }).on("end", () => { if (b) { raw.push(`${q.url} ${b}`); if (!make) dialled.push(JSON.parse(b)); } r.writeHead(status).end('{"request_uuid":"u1","Call":{"Sid":"c1"}}'); }); });
     await new Promise<void>((done) => { vobiz!.listen(0, "127.0.0.1", done); });
     const free = createServer(); await new Promise<void>((d) => { free.listen(0, "127.0.0.1", d); });
     const port = (free.address() as AddressInfo).port; await new Promise((d) => { free.close(d); });
     const db = openDatabase(":memory:"); seedIfEmpty(db);
     const { sarvam, ear } = phoneSarvam(1);
-    const app = createApp({ db, sarvam, phone: { authId: "MA_X", authToken: "secret", from: "+91 80 1234 5678", publicUrl: `http://127.0.0.1:${port}/`, port, apiUrl: `http://127.0.0.1:${(vobiz.address() as AddressInfo).port}` }, onPhone: (d) => { desk = d; } });
+    const apiUrl = `http://127.0.0.1:${(vobiz.address() as AddressInfo).port}`;
+    const carrier = make?.(apiUrl) ?? vobizLine({ authId: "MA_X", authToken: "secret", from: "+91 80 1234 5678", apiUrl });
+    const app = createApp({ db, sarvam, phone: { carrier, publicUrl: `http://127.0.0.1:${port}/`, port }, onPhone: (d) => { desk = d; } });
     await desk!.listen();
     const call = async (method: string, path = "/parents/sunita/phone", body?: object) => (await app.request(`/api${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) })).json() as Promise<PhoneState & { error?: { message: string } }>;
     const giveNumber = async () => { const p = (await (await app.request("/api/parents")).json() as { id: string }[]).find((x) => x.id === "sunita")!; await call("PUT", "/parents/sunita", { ...p, phone: "98765 43210" }); };
-    return { dialled, call, giveNumber, ear, base: `http://127.0.0.1:${port}` };
+    return { dialled, raw, call, giveNumber, ear, base: `http://127.0.0.1:${port}` };
   }
 
   it("never rings the made-up sample number", async () => {
@@ -197,6 +200,29 @@ describe("the phone line", () => {
     ws.close();
     await vi.waitFor(async () => { expect((await call("GET")).stage).toBe("done"); });
     expect((await call("GET")).callId).toBeTruthy();
+  });
+
+  it("does the same on Exotel, with its own words, at one sound rate, and never far ahead", async () => {
+    const { call, giveNumber, raw, ear } = await setUp(200, (apiUrl) => exotel({ sid: "acc", key: "k", token: "t", from: "080-4712 3456", apiUrl }));
+    await giveNumber();
+    expect((await call("POST")).stage).toBe("ringing");
+    const [path, body] = raw[0]!.split(" "), order = Object.fromEntries(new URLSearchParams(body));
+    expect(path).toBe("/v1/Accounts/acc/Calls/connect.json");
+    expect(order).toMatchObject({ From: "+919876543210", CallerId: "08047123456", StreamType: "bidirectional" });
+    const heard: { event: string; stream_sid: string; media?: { payload: string }; mark?: { name: string } }[] = [];
+    const ws = new WebSocket(order.StreamUrl!);
+    ws.on("message", (m) => { heard.push(JSON.parse(String(m))); });
+    await new Promise((done) => ws.once("open", done));
+    ws.send(JSON.stringify({ event: "connected" }));
+    ws.send(JSON.stringify({ event: "start", stream_sid: "s1", start: { stream_sid: "s1", media_format: { encoding: "base64", sample_rate: "16000" } } }));
+    await vi.waitFor(() => { expect(heard.at(-1)?.mark?.name).toBe("line-1"); });
+    const sound = heard.filter((m) => m.event === "media");
+    expect(sound.reduce((sum, m) => sum + Buffer.from(m.media!.payload, "base64").length, 0)).toBe(32_000); // one second at the rate of the call
+    expect(heard.every((m) => m.stream_sid === "s1")).toBe(true);
+    ear.on!.hearing("अरे रुको");
+    await vi.waitFor(() => { expect(heard.at(-1)?.event).toBe("clear"); });
+    ws.send(JSON.stringify({ event: "stop", stop: {} })); ws.close();
+    await vi.waitFor(async () => { expect((await call("GET")).stage).toBe("done"); });
   });
 
   it("shows nothing else to the outside, and says so when nobody picks up", async () => {

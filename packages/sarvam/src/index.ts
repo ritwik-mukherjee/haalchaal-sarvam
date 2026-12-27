@@ -14,7 +14,7 @@ export { OPENS, triageState } from "./prism.ts";
 export { addByDefault, differentPatient } from "./vision.ts";
 export { DEMO_PRESCRIPTIONS } from "./samples.ts";
 export { chunkText, LiveSarvamClient } from "./live.ts";
-export { joinBase64Wavs, joinWavs, pcmOf, wavOf, wavSeconds } from "./wav.ts";
+export { joinBase64Wavs, joinWavs, pcmOf, resample, wavOf, wavSeconds } from "./wav.ts";
 export { DemoSarvamClient } from "./demo.ts";
 export { estimateTriage } from "./demo-understanding.ts";
 export { withScam } from "./demo-scam.ts";

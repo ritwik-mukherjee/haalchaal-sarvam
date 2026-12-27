@@ -64,3 +64,16 @@ export function wavOf(pcm: Uint8Array, sampleRate: number): Uint8Array {
   out.set(pcm, 44);
   return out;
 }
+
+/** The same 16-bit mono sound at another rate. Good enough for a phone line, which carries far less than either. */
+export function resample(pcm: Uint8Array, from: number, to: number): Uint8Array {
+  if (from === to) return pcm;
+  const input = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength), last = Math.floor(pcm.length / 2) - 1;
+  const out = new Uint8Array(Math.floor(((last + 1) * to) / from) * 2), output = new DataView(out.buffer);
+  const sample = (i: number) => input.getInt16(Math.min(i, last) * 2, true);
+  for (let i = 0; i < out.length / 2; i++) {
+    const at = (i * from) / to, a = Math.floor(at);
+    output.setInt16(i * 2, Math.round(sample(a) + (sample(a + 1) - sample(a)) * (at - a)), true);
+  }
+  return out;
+}

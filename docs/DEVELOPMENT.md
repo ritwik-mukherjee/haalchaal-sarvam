@@ -19,7 +19,8 @@ You need Node 22.22 or newer, 24, or 26. Google Chrome is needed only for the br
 | `SARVAM_DEMO_MODE` | `false` | `true` forces Demo Mode even with a key |
 | `PORT` | `8788` | API and built app |
 | `HAALCHAAL_DB` | `./data/haalchaal.db` | The SQLite file |
-| `VOBIZ_AUTH_ID`, `VOBIZ_AUTH_TOKEN`, `VOBIZ_NUMBER` | empty | The phone line. Empty means no phone calls |
+| `EXOTEL_SID`, `EXOTEL_API_KEY`, `EXOTEL_API_TOKEN`, `EXOTEL_NUMBER` | empty | A phone line with a free trial. Empty means no phone calls |
+| `VOBIZ_AUTH_ID`, `VOBIZ_AUTH_TOKEN`, `VOBIZ_NUMBER` | empty | The same, with Vobiz |
 | `PHONE_PUBLIC_URL`, `PHONE_PORT` | set by `npm run phone`, `8790` | Where the phone service reaches this computer |
 
 ## Rules worth knowing
