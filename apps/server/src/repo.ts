@@ -175,6 +175,9 @@ export class Repo {
     return { ...t, id: Number(lastInsertRowid) };
   }
   setTurnEnglish = (id: number, english: string | null) => void this.run("UPDATE turns SET english=? WHERE id=?", english, id);
+  turnEnglish = (id: number): string | null => this.one("SELECT english FROM turns WHERE id=?", id)?.english ?? null;
+  shortenTurn = (id: number, text: string, english: string | null) => void this.run("UPDATE turns SET text=?, english=? WHERE id=?", text, english, id);
+  removeTurn = (id: number) => void this.run("DELETE FROM turns WHERE id=?", id);
   turns = (callId: string): Turn[] =>
     this.all("SELECT * FROM turns WHERE call_id=? ORDER BY id", callId).map((r) => ({
       id: r.id, role: r.role, text: r.text, english: r.english, triage: parse<Triage>(r.triage), telemetry: parse<Telemetry[]>(r.telemetry) ?? [], createdAt: r.created_at,

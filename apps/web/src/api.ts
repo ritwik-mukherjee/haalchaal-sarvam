@@ -1,6 +1,6 @@
 import type {
   Ask, CallPage, FamilyCalls, FamilyMessage, LiveCall,
-  CallEnd, CallStart, Dashboard, DoctorData, Medicine, Memory, Parent, PrescriptionResult, Status, StoredAlert, Trends, TurnResult,
+  CallEnd, CallStart, Dashboard, DoctorData, Medicine, Memory, Parent, PhoneState, PrescriptionResult, Status, StoredAlert, Trends, TurnResult,
 } from "@haalchaal/server/types";
 import type { LanguageId } from "@haalchaal/sarvam/languages";
 import type { ScannedMedicine, Speech, Telemetry } from "@haalchaal/sarvam/types";
@@ -61,6 +61,9 @@ export const api = {
   memorySpeech: (id: string) => request<{ audio: Speech; telemetry: Telemetry }>("POST", `/memories/${id}/speech`),
   translateMemory: (id: string, target: string) => request<{ text: string; telemetry: Telemetry | null }>("POST", `/memories/${id}/translate`, { target }),
   reset: () => request("POST", "/reset"),
+  phone: (id: string) => request<PhoneState>("GET", `/parents/${id}/phone`),
+  ringPhone: (id: string) => request<PhoneState>("POST", `/parents/${id}/phone`, undefined, SHORT_MS),
+  hangUpPhone: (id: string) => request<PhoneState>("DELETE", `/parents/${id}/phone`),
   live: (id: string) => request<LiveCall>("GET", `/parents/${id}/live`),
   logFamilyCall: (id: string) => request<FamilyCalls>("POST", `/parents/${id}/family-calls`, {}),
   undoFamilyCall: (id: string) => request<FamilyCalls>("DELETE", `/parents/${id}/family-calls`),
@@ -99,3 +102,8 @@ export const usePresets = (id: string) => useQuery({ queryKey: ["parent", id, "p
 export const useScenarios = () => useQuery({ queryKey: ["scenarios"], queryFn: api.scenarios, staleTime: Infinity });
 /** The call in progress, for a dashboard that is open while the parent talks. */
 export const useLive = (id: string) => useQuery({ queryKey: ["parent", id, "live"], queryFn: () => api.live(id), refetchInterval: 2_000 });
+/** A check-in on the parent's own phone. Asked often only while one is going on. */
+export const usePhone = (id: string) => useQuery({
+  queryKey: ["parent", id, "phone"], queryFn: () => api.phone(id),
+  refetchInterval: ({ state }) => (state.data && ["ringing", "talking", "writing"].includes(state.data.stage) ? 1_000 : 10_000),
+});

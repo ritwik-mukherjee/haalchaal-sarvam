@@ -11,6 +11,7 @@ import type { Call } from "../../lib/useCall.ts";
 import { useFocusOnMount } from "../../lib/useFocus.ts";
 import { ParentWindow } from "../HomeWindow.tsx";
 import { Kolam } from "../Kolam.tsx";
+import { RingPhone } from "./RingPhone.tsx";
 import { useParent } from "../Shell.tsx";
 import { type Scene, StoryArt } from "../StoryArt.tsx";
 import { Button, buttonClass, Loaded, Native, Notice } from "../ui.tsx";
@@ -53,7 +54,7 @@ export function CallStart({ demo, error, onStart, returning }: { demo: boolean; 
 
   const wanted = asked && list?.find((s) => s.id === asked);
   if (wanted) return <PlayGate scenario={wanted} onPlay={() => play(wanted)} />;
-  const microphone = <Microphone key="mic" parent={parent} demo={demo} lead={!demo} onStart={() => onStart(null)} />;
+  const microphone = <Microphone key="mic" parent={parent} demo={demo} lead={false} onStart={() => onStart(null)} />;
   return (
     <>
       <header className="mb-6 flex items-end justify-between gap-x-8 gap-y-4 max-lg:flex-col max-lg:items-start">
@@ -68,6 +69,7 @@ export function CallStart({ demo, error, onStart, returning }: { demo: boolean; 
       </header>
       {error && <div className="mb-5"><Notice>{error}</Notice></div>}
       <div className="space-y-6">
+        {!demo && <RingPhone parent={parent} />}
         {!demo && microphone}
         <Loaded query={scenarios}>
           {(all) => {

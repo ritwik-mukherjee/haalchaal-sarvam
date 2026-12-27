@@ -1,3 +1,4 @@
+import type { Listener, ListenEvents, ListenInput } from "./listen.ts";
 import type { LanguageId } from "./languages.ts";
 
 export { canonical, sameMedicineName } from "./medicine-names.ts";
@@ -283,4 +284,6 @@ export interface SarvamClient {
   scanPrescription(input: ScanInput): Promise<Timed<PrescriptionScan>>;
   translate(input: TranslateInput): Promise<Timed<Translation>>;
   transliterate(input: TransliterateInput): Promise<Timed<Transliteration>>;
+  /** Hears a whole phone call as it happens. Live Mode only. */
+  listen?(input: ListenInput, on: ListenEvents): Promise<Listener>;
 }

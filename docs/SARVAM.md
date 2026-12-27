@@ -1,10 +1,11 @@
 # How HaalChaal uses Sarvam
 
-Every call goes through the official [`sarvamai`](https://www.npmjs.com/package/sarvamai) SDK in one file, [`packages/sarvam/src/live.ts`](../packages/sarvam/src/live.ts).
+Every call goes through the official [`sarvamai`](https://www.npmjs.com/package/sarvamai) SDK in one place, [`packages/sarvam/src/live.ts`](../packages/sarvam/src/live.ts), with phone listening beside it in [`listen.ts`](../packages/sarvam/src/listen.ts).
 
 | Product | Model ID | SDK call | Endpoint | What it does here |
 |---|---|---|---|---|
 | Saaras v4 | `saaras:v4` | `speechToText.transcribe` | `/speech-to-text` | Hears the parent, `mode: "codemix"`, with the family's names as `keyterms`, and never their medicines ([why](LIVE_RESULTS.md)) |
+| Saaras v4, realtime | `saaras:v4` | `speechToTextRealtimeStreaming.connect` | `/speech-to-text-realtime/ws` | Hears a whole [phone call](PHONE.md) as it happens, also while the companion speaks, so the parent can interrupt |
 | Sarvam Prism | `sarvam-prism` | `decisions.create` | `/v2/systemone` | Judges every line, checks the companion's own reply, and reviews the finished call |
 | Sarvam 105B Conversations | `sarvam-105b-conversations` | `chat.completionsV2` | `/v2/chat/completions` | Holds the conversation, steered by Prism, and puts calls and stories into English |
 | Bulbul v4 Flash | `bulbul:v4-flash` | `textToSpeech.convert` | `/text-to-speech` | Speaks, with voices for all 11 languages, `pace: 0.92` |

@@ -181,6 +181,16 @@ export interface PrescriptionResult {
 }
 /** Sent on GET /api/events (server-sent events, event name "alert") when an alert is raised or gets stronger. */
 export interface AlertEvent { id: string; parentId: string; severity: Severity; title: string }
+/** A check-in on the parent's own phone. GET /api/parents/:id/phone */
+export interface PhoneState {
+  /** False until a phone line is set up. `why` then says what is missing. */
+  ready: boolean; why: string | null;
+  stage: "idle" | "ringing" | "talking" | "writing" | "done" | "unanswered" | "failed";
+  /** The finished call, to read. Null when nobody spoke. */
+  callId: string | null;
+  /** What went wrong, in plain words. */
+  note: string | null;
+}
 export interface Status {
   mode: SarvamMode;
   /** The probabilities at which an alert is raised, so the panel always draws the real line. */

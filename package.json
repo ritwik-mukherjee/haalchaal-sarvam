@@ -25,7 +25,9 @@
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
     "reset": "npm run reset -w @haalchaal/server",
     "e2e": "npm run build && tsx e2e/run.ts",
-    "check:live": "tsx e2e/live-check.ts"
+    "check:live": "tsx e2e/live-check.ts",
+    "phone:rehearse": "tsx e2e/phone-rehearsal.ts",
+    "phone": "tsx e2e/phone-line.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

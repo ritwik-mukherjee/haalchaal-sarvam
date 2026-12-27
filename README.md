@@ -90,7 +90,8 @@ Every model, endpoint and setting is in [docs/SARVAM.md](docs/SARVAM.md).
 | ![The Today screen. "Amma is doing well. She has three things to tell you", with a Call Amma button and questions to ask her in Hindi.](docs/today.png) | ![The call screen. The conversation in Hindi and English beside Prism's answers, with medical emergency at 84%. Simulated.](docs/call.png) |
 | ![The prescription scanner, with each medicine waiting to be checked against the paper.](docs/scan.png) | ![The Memories screen, with a painting of a couple pushing a borrowed scooter beside a 1974 story, in her own words and in English.](docs/memories.png) |
 
-- **The parent's phone** (`/p/sunita`): one button, very large type, only their own language, and no scores.
+- **A call to their own phone**: nothing to install or learn. They pick up and talk, and can interrupt. [How it works, and how to set up a line](docs/PHONE.md).
+- **The parent's screen** (`/p/sunita`): one button, very large type, only their own language, and no scores.
 - **Today**: how they are in one sentence, then what to ask, what they asked for, and your calls.
 - **The call**: transcript in both languages with Prism's eight answers after every line. Any finished call can be read again, line by line, from an alert or from its day.
 - **Memories**: their stories in their words, and in their own recorded voice when they told it by microphone.
@@ -113,8 +114,9 @@ More: [architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md
 - **No cloned voices.** Copying a family member's voice is how older people get defrauded.
 - **Quotes are checked.** Words the parent did not say are dropped.
 - **A surprise stays a surprise.** If she asks to keep a gift from you, that line is left out of the call you read. Nothing about health, safety, money or a low mood is ever left out, and neither is a line Prism did not check.
-- **Private by default.** Data and recordings stay in a local file. In Live Mode, audio, text, scans and the profile go to Sarvam. There is no login, so the server answers this computer only.
-- **Not built yet:** a phone line, automatic scheduling, and alerts by SMS or push. Alerts reach an open dashboard.
+- **Private by default.** Data and recordings stay in a local file. In Live Mode, audio, text, scans and the profile go to Sarvam. There is no login, so the dashboard answers this computer only. A phone call also passes through the phone service.
+- **Not proven yet:** the phone call works end to end against a stand-in phone service. It has not been carried by a real line.
+- **Not built yet:** automatic scheduling, and alerts by SMS or push. Alerts reach an open dashboard.
 - **Everyone in the sample data is made up.**
 
 ## Tests
@@ -123,6 +125,7 @@ More: [architecture](docs/ARCHITECTURE.md), [design decisions](docs/DECISIONS.md
 npm run check        # types, lint, unit and API tests, build
 npm run e2e          # browser flows with accessibility checks (needs Google Chrome)
 npm run check:live   # every Sarvam model, with your key
+npm run phone:rehearse   # a whole two-way phone call, without a phone
 ```
 
 ## Licence

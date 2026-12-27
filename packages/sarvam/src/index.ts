@@ -4,6 +4,7 @@ import type { SarvamClient } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./languages.ts";
+export type { Listener, ListenEvents, ListenInput } from "./listen.ts";
 export { SarvamCallError } from "./errors.ts";
 export { SCENARIOS, type Scenario, type ScenarioLine } from "./scenarios.ts";
 export { DEMO_MESSAGES, type PresetMessage } from "./messages.ts";
@@ -13,7 +14,7 @@ export { OPENS, triageState } from "./prism.ts";
 export { addByDefault, differentPatient } from "./vision.ts";
 export { DEMO_PRESCRIPTIONS } from "./samples.ts";
 export { chunkText, LiveSarvamClient } from "./live.ts";
-export { joinBase64Wavs, joinWavs, wavSeconds } from "./wav.ts";
+export { joinBase64Wavs, joinWavs, pcmOf, wavOf, wavSeconds } from "./wav.ts";
 export { DemoSarvamClient } from "./demo.ts";
 export { estimateTriage } from "./demo-understanding.ts";
 export { withScam } from "./demo-scam.ts";

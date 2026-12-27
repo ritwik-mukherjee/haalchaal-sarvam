@@ -13,6 +13,7 @@ import { ROOT } from "./config.ts";
 import type { Db } from "./db.ts";
 import { asFamilyReads, familySummary, MOOD_DAYS } from "./family.ts";
 import { HttpError } from "./http-error.ts";
+import { PhoneDesk, type PhoneConfig } from "./phone/desk.ts";
 import { THRESHOLDS } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
@@ -121,10 +122,12 @@ const scheduled = (schedule: Medicine[], name: string, genericName = "") => find
 
 export const samplePath = (id: string) => resolve(ROOT, "apps/server/assets/prescriptions", `${id}.png`);
 
-export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = false, log = SILENT }: { db: Db; sarvam: SarvamClient; now?: () => Date; sweepOnBoot?: boolean; log?: Log }) {
+export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = false, log = SILENT, phone = null, onPhone }: { db: Db; sarvam: SarvamClient; now?: () => Date; sweepOnBoot?: boolean; log?: Log; phone?: PhoneConfig | null; /** Gets the desk, to open its line and close it again. */ onPhone?: (desk: PhoneDesk) => void }) {
   const repo = new Repo(db);
   const listeners = new Set<(event: AlertEvent) => void>();
   const calls = new CallService(repo, sarvam, now, log, (event) => { for (const tell of listeners) tell(event); });
+  const desk = new PhoneDesk(phone, calls, sarvam, log);
+  onPhone?.(desk);
   if (sweepOnBoot) void calls.sweep();
   const family = (parentId: string): FamilyCalls => {
     const today = istDate(now());
@@ -284,6 +287,10 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     const input = await body(c, z.object({ parentId: z.string(), scenarioId: z.string().nullish() }));
     return c.json(await calls.start(input.parentId, input.scenarioId ?? null), 201);
   });
+  // A check-in on the parent's own phone
+  app.get("/parents/:id/phone", (c) => c.json(desk.state(repo.parent(c.req.param("id")))));
+  app.post("/parents/:id/phone", async (c) => c.json(await desk.ring(repo.parent(c.req.param("id"))), 202));
+  app.delete("/parents/:id/phone", async (c) => c.json(await desk.hangUp(repo.parent(c.req.param("id")))));
   app.get("/parents/:id/live", (c) => {
     const { id, calledAs } = repo.parent(c.req.param("id"));
     const { call } = repo.liveCall(id, new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString());

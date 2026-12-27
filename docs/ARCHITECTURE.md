@@ -22,6 +22,8 @@ The server picks the client once, at start-up: Live when `SARVAM_API_KEY` is set
 5. **Check the reply, and speak it.** Prism checks the reply while Bulbul prepares the voice. A reply that fails is thrown away and a prepared line is spoken.
 6. **Translate.** Sarvam 105B Conversations puts both lines into English. If it does not answer, Mayura does.
 
+On a [phone call](PHONE.md) Saaras listens the whole time. Prism still checks the whole reply first; then the first sentence is voiced and played while the rest is prepared, and the English is filled in without anyone waiting for it.
+
 One request at a time is allowed per call. An "end" waits for the turn in progress.
 
 ## When a call ends
@@ -70,6 +72,7 @@ One SQLite file, filled with a sample family on first run. Profiles, medicines, 
 ## Security and privacy
 
 - There is no login, so the server listens on `127.0.0.1` and refuses requests addressed to any other name, for reads as well as writes.
+- A phone call needs a way in from outside. That is a separate server with three addresses, each with a one-call secret, and never the dashboard. See [PHONE.md](PHONE.md).
 - Uploads are limited to 15 MB and identified by their own bytes.
 - Text from the family, a scan or an earlier call is marked as information in the prompts, never as instructions.
 - Sarvam's error text goes to the terminal, never to the browser.

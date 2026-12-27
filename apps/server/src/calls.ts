@@ -7,10 +7,10 @@ import { type AlertDraft, alertsFor, isMedical, needsCheckedReply, replyConcerns
 import { companionPrompt, whenWas } from "./prompts.ts";
 import type { CallRow, Repo } from "./repo.ts";
 import { addDays, istDate } from "./time.ts";
-import type { AlertEvent, CallEnd, CallStart, FamilyMessage, Medicine, Memory, Opener, Parent, ReplyCheck, StoredAlert, TalkingPoint, TurnResult } from "./types.ts";
+import type { AlertEvent, CallEnd, CallStart, FamilyMessage, Medicine, Memory, Opener, Parent, ReplyCheck, StoredAlert, TalkingPoint, Turn, TurnResult } from "./types.ts";
 
 export type TurnInput =
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; /** On a phone call Saaras has already heard this. */ heard?: { telemetry: Telemetry; recording: Uint8Array | null } }
   | { kind: "audio"; audio: Uint8Array; mimeType: string; hint?: string }
   | { kind: "scenario"; line: number };
 
@@ -119,9 +119,18 @@ export const keyterms = (parent: Parent): string[] => [...new Set([parent.called
 const inIndia = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...options });
 const indiaHour = (at: Date) => Number(at.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit" }).slice(0, 2));
 
+/** The first words of a line, up to the share of it that was heard. Empty when that is not one whole word. */
+function partOf(text: string, share: number): string {
+  const words = text.split(/\s+/), heard = words.slice(0, Math.floor(words.length * share));
+  return heard.length === words.length ? text : heard.length ? `${heard.join(" ")} …` : "";
+}
+
 export class CallService {
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private readonly writeUpFailures = new Map<string, number>();
+  /** Phone calls only: English that is filled in while the call goes on. */
+  private readonly english = new Map<string, Promise<unknown>>();
+  private readonly cuts = new Map<number, number>();
 
   constructor(private readonly repo: Repo, private readonly sarvam: SarvamClient, private readonly now: () => Date, private readonly log: Log = SILENT, private readonly onAlert: (event: AlertEvent) => void = () => {}) {}
 
@@ -211,6 +220,8 @@ export class CallService {
 
   takeTurn = (callId: string, input: TurnInput): Promise<TurnResult> => this.exclusively(callId, "turn", async (call): Promise<TurnResult> => {
     const parent = this.repo.parent(call.parentId);
+    // On the phone the line speaks for itself, sentence by sentence, and nobody waits for the English.
+    const onPhone = input.kind === "text" && input.heard !== undefined;
     const run = new Run(this.log);
     const { text, parentAudio, recording } = await this.hear(call, parent, input, run);
     if (!/[\p{L}\p{N}]/u.test(text)) { // empty, or only marks nobody can hear
@@ -288,8 +299,8 @@ export class CallService {
     const say = (text: string) => {
       const voice = new Run(this.log), words = new Run(this.log);
       const done = Promise.all([
-        voice.attempt(this.sarvam.speak({ text, language: call.language, speaker: this.voiceFor(parent, call.language) })),
-        this.translate(words, text, call.language, "companion"),
+        onPhone ? null : voice.attempt(this.sarvam.speak({ text, language: call.language, speaker: this.voiceFor(parent, call.language) })),
+        onPhone ? null : this.translate(words, text, call.language, "companion"),
       ]);
       done.catch(() => {}); // awaited below, unless the reply is discarded
       return { text, voice, words, done };
@@ -312,7 +323,7 @@ export class CallService {
       discarded = saying;
       saying = say(prepared);
     }
-    const [[audio, replyEnglish], heardEnglish] = await Promise.all([saying.done, heardEnglishLater]);
+    const [[audio, replyEnglish], heardEnglish] = await Promise.all([saying.done, onPhone ? null : heardEnglishLater]);
     const reply = saying.text;
     // Nobody waits for the discarded reply. Whatever it had already asked of Sarvam is still reported.
     run.telemetry.push(...checking.telemetry, ...(discarded ? [...discarded.voice.telemetry, ...discarded.words.telemetry].map((t) => ({ ...t, purpose: "discarded_reply" as const })) : []));
@@ -326,6 +337,15 @@ export class CallService {
       if (heardEnglish) this.repo.setExcerptEnglish(callId, text, heardEnglish);
       return this.repo.addTurn(callId, { role: "agent", text: reply, english: replyEnglish, triage: null, telemetry: run.telemetry.slice(heard.telemetry.length), createdAt: this.now().toISOString(), replyCheck });
     });
+    if (onPhone) {
+      const filled = Promise.all([heardEnglishLater, this.translate(new Run(this.log), reply, call.language, "companion")]).then(([theirs, ours]) => {
+        this.repo.setTurnEnglish(heard.id, theirs);
+        if (theirs) this.repo.setExcerptEnglish(callId, text, theirs);
+        const share = this.cuts.get(spoken.id);
+        this.repo.setTurnEnglish(spoken.id, ours && share !== undefined ? partOf(ours, share) : ours);
+      }).catch(() => {});
+      this.english.set(callId, Promise.all([this.english.get(callId), filled]));
+    }
     return {
       parent: { ...heard, english: heardEnglish }, parentAudio, reply: spoken, audio, triage, replyCheck,
       alerts: this.repo.callAlerts(callId), telemetry: run.telemetry, warnings: run.warnings,
@@ -333,7 +353,10 @@ export class CallService {
   }) as Promise<TurnResult>;
 
   private async hear(call: CallRow, parent: Parent, input: TurnInput, run: Run): Promise<{ text: string; parentAudio: Speech | null; recording: { audio: Uint8Array; mimeType: string } | null }> {
-    if (input.kind === "text") return { text: input.text.trim(), parentAudio: null, recording: null };
+    if (input.kind === "text") {
+      if (input.heard) run.telemetry.push(input.heard.telemetry);
+      return { text: input.text.trim(), parentAudio: null, recording: input.heard?.recording ? { audio: input.heard.recording, mimeType: "audio/wav" } : null };
+    }
     const terms = keyterms(parent);
     if (input.kind === "audio") {
       const heard = await run.need(this.sarvam.transcribe({ audio: input.audio, mimeType: input.mimeType, language: call.language, keyterms: terms, ...(input.hint ? { hint: input.hint } : {}) }));
@@ -362,8 +385,19 @@ export class CallService {
     };
   }
 
+  /** The parent talked over this line. The record keeps only the part they heard, so nothing later builds on the rest. */
+  cutShort(turn: Turn, share: number): void {
+    this.cuts.set(turn.id, share);
+    const heard = partOf(turn.text, share);
+    const english = this.repo.turnEnglish(turn.id); // it may have arrived since
+    if (heard) this.repo.shortenTurn(turn.id, heard, english && partOf(english, share));
+    else this.repo.removeTurn(turn.id);
+  }
+
   /** Safe to call twice: the second caller gets the record the first one saved. */
   end = async (callId: string): Promise<CallEnd> => {
+    await this.english.get(callId);
+    this.english.delete(callId);
     const result = await this.exclusively(callId, "end", (call) => this.writeUp(call));
     return result === "ended"
       ? { call: this.repo.record(callId), memory: this.repo.memoryOfCall(callId), alerts: this.repo.callAlerts(callId), telemetry: [], warnings: [] }

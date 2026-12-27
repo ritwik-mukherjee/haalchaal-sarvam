@@ -47,3 +47,20 @@ export function joinWavs(clips: Uint8Array[]): Uint8Array {
 export function joinBase64Wavs(clips: string[]): string {
   return clips.length === 1 ? clips[0]! : Buffer.from(joinWavs(clips.map((clip) => Buffer.from(clip, "base64")))).toString("base64");
 }
+
+/** The bare samples of a PCM WAV and how many there are in a second. Mono, 16-bit. */
+export function pcmOf(bytes: Uint8Array): { pcm: Uint8Array; sampleRate: number } | null {
+  const wav = parseWav(bytes);
+  return wav ? { pcm: wav.pcm, sampleRate: wav.byteRate / 2 } : null;
+}
+
+/** Puts a WAV header on mono 16-bit samples. */
+export function wavOf(pcm: Uint8Array, sampleRate: number): Uint8Array {
+  const out = new Uint8Array(44 + pcm.length), v = new DataView(out.buffer);
+  const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) out[at + i] = s.charCodeAt(i); };
+  text(0, "RIFF"); v.setUint32(4, 36 + pcm.length, true); text(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); text(36, "data"); v.setUint32(40, pcm.length, true);
+  out.set(pcm, 44);
+  return out;
+}

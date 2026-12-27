@@ -3,6 +3,7 @@ import type { SarvamAI } from "sarvamai";
 import { describeFailure, SarvamCallError } from "./errors.ts";
 import { extractionJsonSchema, extractionMessages, parentSentences, parseExtraction, parseStory, storyJsonSchema, storyMessages } from "./extraction.ts";
 import { LANGUAGES, MAYURA_CODES, resolveVoice, type Speaker } from "./languages.ts";
+import { type Listener, type ListenEvents, type ListenInput, openListener } from "./listen.ts";
 import { hasIndianScript } from "./opener-latin.ts";
 import { parseReplyRisk, parseTriage, REPLY_QUESTIONS, REVIEW_QUESTIONS, TURN_QUESTIONS } from "./prism.ts";
 import { speakable } from "./speakable.ts";
@@ -85,11 +86,13 @@ export function chunkText(text: string, limit: number): string[] {
 export class LiveSarvamClient implements SarvamClient {
   readonly mode = "live" as const;
   private readonly sdk: SarvamAIClient;
+  private readonly apiKey: string;
   private readonly pollIntervalMs: number;
   /** Recent Bulbul clips, oldest first. Openings and scenario lines are fixed text, so a repeat need not be made again. */
   private readonly clips = new Map<string, Speech>();
 
   constructor(options: LiveOptions) {
+    this.apiKey = options.apiKey;
     this.sdk = new SarvamAIClient({
       apiSubscriptionKey: options.apiKey,
       maxRetries: options.maxRetries ?? 1,
@@ -137,6 +140,8 @@ export class LiveSarvamClient implements SarvamClient {
       return { transcript: (response.transcript ?? "").trim(), languageCode: response.language_code ?? null };
     });
   }
+
+  listen = (input: ListenInput, on: ListenEvents): Promise<Listener> => openListener(this.sdk, this.apiKey, input, on);
 
   async speak(input: SpeakInput): Promise<Timed<Speech>> {
     const { code: languageCode, voices } = LANGUAGES[input.language];

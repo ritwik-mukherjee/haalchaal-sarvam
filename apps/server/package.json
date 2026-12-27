@@ -16,6 +16,10 @@
     "@haalchaal/sarvam": "^1.0.0",
     "@hono/node-server": "^2.2.0",
     "hono": "^5.0.5",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }
