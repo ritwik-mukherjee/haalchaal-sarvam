@@ -62,7 +62,9 @@ export function PhoneScreen({ parent, language, mode, line, alerts, on }: {
   return (
     <main lang={htmlLang(LANGUAGES[language].code)} className="on-dark native @container-[size] relative h-full w-full overflow-hidden bg-forest text-white">
       <Kolam columns={5} rows={11} className="pointer-events-none absolute inset-0 m-auto h-[118%] w-auto text-white opacity-[0.045]" weight={0.12} />
-      <div className="relative flex h-full flex-col items-center gap-[2.2cqh] px-[5.5cqw] pt-[max(3cqh,env(safe-area-inset-top))] pb-[max(3.5cqh,env(safe-area-inset-bottom))]">
+      {/* On a laptop or tablet the screen stays phone-shaped, or the sizes below would grow with the width until they collide. */}
+      <div className="@container-[size] relative mx-auto h-full w-[min(100%,max(360px,60cqh))]">
+      <div className="flex h-full flex-col items-center gap-[2.2cqh] px-[5.5cqw] pt-[max(3cqh,env(safe-area-inset-top))] pb-[max(3.5cqh,env(safe-area-inset-bottom))]">
         <div className="flex min-h-14 w-full shrink-0 items-center justify-between gap-3">
           <h1 className={cx("font-display leading-snug", running ? "sr-only" : "w-full pt-[2cqh] text-center text-[max(34px,11cqw)]")}>{ui.greet}</h1>
           {running && <button type="button" onClick={on.end} className="ml-auto min-h-16 px-2 text-[24px] text-white/85 underline decoration-white/40 underline-offset-8">{ui.end}</button>}
@@ -83,13 +85,14 @@ export function PhoneScreen({ parent, language, mode, line, alerts, on }: {
           </div>
         ) : (
           <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-[2.5cqh]">
-            <VoiceOrb active={mode === "agent" || mode === "listening" || mode === "family"} color={mode === "agent" ? "#f0c9a8" : kolam} className={running ? "min-h-20 w-[min(44cqw,22cqh)] shrink" : "w-[min(72cqw,38cqh)] shrink"} />
+            <VoiceOrb active={mode === "agent" || mode === "listening" || mode === "family"} color={mode === "agent" ? "#f0c9a8" : kolam} className={cx("flex-1", running ? "min-h-20 max-h-[min(44cqw,22cqh)]" : "min-h-0 max-h-[min(72cqw,38cqh)]")} />
             {running && line && mode !== "deaf" && mode !== "again"
               ? <p aria-live="polite" key={line} className={cx("rise shrink-0 text-center font-display leading-[1.45] [text-wrap:pretty]", lineSize(line))}>{line}</p>
               : <p role="status" className={cx("shrink-0 text-center", mode === "again" || mode === "ringing" || mode === "ended" ? "font-display text-[max(28px,8.4cqw)] leading-snug" : PLAIN)}>{status}</p>}
           </div>
         )}
         {!(urgent && (mode === "agent" || mode === "wait")) && control()}
+      </div>
       </div>
     </main>
   );

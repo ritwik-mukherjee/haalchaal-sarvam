@@ -55,6 +55,21 @@ export function familySteps({ url, open, audit }: Tools): [string, (browser: Bro
         await page.close();
       }
     }],
+    ["nothing on the parent's screen overlaps, from a small phone to a laptop", async (browser) => {
+      await post("/reset");
+      for (const id of ["sunita", "raghavan"]) {
+        const page = await open(browser, 320, 568);
+        await page.goto(`${url}/p/${id}`);
+        await page.getByRole("status").waitFor();
+        for (const [width, height] of [[320, 568], [375, 667], [390, 844], [768, 1024], [1024, 768], [1280, 640], [1440, 790]] as const) {
+          await page.setViewportSize({ width, height });
+          const boxes = [];
+          for (const part of [page.getByRole("heading", { level: 1 }), page.getByRole("status"), page.getByRole("button"), page.locator("main button + span")]) boxes.push((await part.boundingBox())!);
+          for (const [i, box] of boxes.entries()) assert.ok(box.y + box.height <= (boxes[i + 1]?.y ?? height) + 1, `${id} at ${width}x${height}: part ${i + 1} runs into what is below it`);
+        }
+        await page.close();
+      }
+    }],
     ["Today leads with the real call, and counts it with an undo", async (browser) => {
       await post("/reset");
       const page = await open(browser, 1440, 900);
