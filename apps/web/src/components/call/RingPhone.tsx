@@ -4,12 +4,13 @@ import { PhoneCall, PhoneOff } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { api, queryClient, refreshAll, usePhone } from "../../api.ts";
+import { Callbacks } from "../Callbacks.tsx";
 import { LiveStrip } from "../LiveStrip.tsx";
 import { Button, buttonClass } from "../ui.tsx";
 
-const says = (parent: Parent, { stage, note, callId }: PhoneState): string => ({
+const says = (parent: Parent, { stage, note, callId, to }: PhoneState): string => ({
   idle: `HaalChaal rings ${parent.phone || "the number in Settings"}. ${parent.calledAs} only has to pick up and talk, and can interrupt at any time.`,
-  ringing: `Ringing ${parent.phone}…`,
+  ringing: `Ringing ${to ?? parent.phone}…`,
   talking: `${parent.calledAs} has picked up.`,
   writing: "The call is over. Writing it up…",
   done: callId ? "The call is over and written up." : `The call ended before ${parent.calledAs} said anything, so nothing was kept.`,
@@ -32,6 +33,8 @@ export function RingPhone({ parent }: { parent: Parent }) {
   const running = stage === "ringing" || stage === "talking" || stage === "writing";
   const error = ring.error ?? stop.error;
   return (
+    <>
+    <Callbacks parent={parent} />
     <section aria-labelledby="ring-phone">
       <div className="on-dark flex flex-wrap items-center gap-x-8 gap-y-5 rounded-3xl dusk p-6 text-white sm:p-10">
         <div className="min-w-0 flex-1 basis-80">
@@ -49,5 +52,6 @@ export function RingPhone({ parent }: { parent: Parent }) {
       </div>
       {stage === "talking" && <div className="mt-4"><LiveStrip parent={parent} /></div>}
     </section>
+    </>
   );
 }

@@ -14,10 +14,10 @@ export const isGoOn = (text: string): boolean => {
   return words.length <= 4 && words.every((w) => GO_ON.has(w));
 };
 
-/** On a loudspeaker the companion can hear itself. Four words or more in the very order it is saying them are its own. */
-export function isEcho(heard: string, saying: string): boolean {
+/** On a loudspeaker the companion can hear itself. Four words or more (or `least`) in the very order it is saying them are its own. */
+export function isEcho(heard: string, saying: string, least = 4): boolean {
   const words = wordsOf(heard);
-  return words.length >= 4 && ` ${wordsOf(saying).join(" ")} `.includes(` ${words.join(" ")} `);
+  return words.length >= least && ` ${wordsOf(saying).join(" ")} `.includes(` ${words.join(" ")} `);
 }
 
 const GOODBYE = /(?:^|\s)(?:bye|goodbye|बाय|ठेवते|ठेवतो|வைக்கிறேன்|వుంటాను|ఉంటాను|রাখছি|রাখি|ಇಡ್ತೀನಿ|મૂકું|വയ്ക്കട്ടെ|വെക്കട്ടെ|ରଖୁଛି|ਰੱਖਦੀ|ਰੱਖਦਾ)(?=\s|$)|(?:फ़ोन|फोन|phone)\s+रख/u;

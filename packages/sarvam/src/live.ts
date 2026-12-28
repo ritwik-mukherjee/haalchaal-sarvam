@@ -161,7 +161,7 @@ export class LiveSarvamClient implements SarvamClient {
           language_code: languageCode,
           model,
           speaker: speaker as SarvamAI.TextToSpeechSpeaker,
-          pace: 0.92, // a little slower, for older ears
+          pace: 1, // slower than this was heard as hesitant by the people who tried it
           enable_preprocessing: true,
           speech_sample_rate: input.forPhone ? 8000 : 24000,
           output_audio_codec: input.forPhone ? "mulaw" : "wav",

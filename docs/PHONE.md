@@ -68,10 +68,16 @@ One connection to Saaras stays open for the whole call, so it hears her while th
 
 Every line goes through the same steps as any other check-in: Prism judges it first, and checks the reply before it is spoken. See [architecture](ARCHITECTURE.md).
 
+## The same call in a browser
+
+The parent's own screen (`/p/sunita`) uses the same conversation over an open line, a WebSocket on the main server, with fuller sound than a phone carries. The microphone stays on for the whole call, so both sides can talk at once there too.
+
+It replaced a version that recorded one turn, waited 2.2 seconds to be sure she had finished, and sent the recording. In a test on 28 December 2026, with recorded Hindi and Sarvam's real models, the companion began to answer about 1 to 2 seconds after Saaras had her words. Browsers without an open line, ready-made calls and Demo Mode still take turns.
+
 ## What the outside can reach
 
 The dashboard has no login, so it is never opened to the internet. A second, very small server listens on its own port, and the tunnel points only at that. It answers three addresses, each carrying a 48-character secret made for one call. The sound connection can be used once. Anything else gets "not found".
 
-HaalChaal rings only the number saved for that parent, only when somebody presses the button, and only Indian numbers. The made-up numbers in the sample family are refused. With Exotel, pressing Hang up before she answers cannot stop the ringing, but nothing is said if she then picks up. A call ends after 15 minutes at most.
+HaalChaal rings only when somebody presses the button, and only Indian numbers: the one saved for that parent, or one that a visitor left on the `/try` page. Leaving a number never rings it. The request waits on the dashboard until the family presses Ring or Remove, and is deleted then, or after a week. The made-up numbers in the sample family are refused. With Exotel, pressing Hang up before she answers cannot stop the ringing, but nothing is said if she then picks up. A call ends after 15 minutes at most.
 
 On a real call, the sound passes through the phone service and Cloudflare as well as Sarvam.

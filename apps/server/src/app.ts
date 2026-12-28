@@ -9,21 +9,22 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { ABANDONED_AFTER_MS, CallService, describeSarvamFailure, familyName, findMedicine, type Log, SILENT, type TurnInput } from "./calls.ts";
+import { Callbacks } from "./callbacks.ts";
 import { ROOT } from "./config.ts";
 import type { Db } from "./db.ts";
 import { asFamilyReads, familySummary, MOOD_DAYS } from "./family.ts";
 import { HttpError } from "./http-error.ts";
+import { fromThisComputer } from "./local.ts";
 import { PhoneDesk, type PhoneConfig } from "./phone/desk.ts";
 import { THRESHOLDS } from "./policy.ts";
 import { Repo } from "./repo.ts";
 import { resetDatabase } from "./seed.ts";
+import { TalkDesk } from "./talk.ts";
 import { addDays, istDate } from "./time.ts";
 import { drift } from "./trend.ts";
 import type { AlertEvent, CallPage, Dashboard, DoctorData, FamilyCalls, LiveCall, Medicine, PrescriptionResult, Status, Trends } from "./types.ts";
 
 const SAMPLES = ["hypertension", "eye-drops", "arthritis"] as const;
-/** The names this computer answers to. The server also listens on 127.0.0.1 only (main.ts). */
-const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_UPLOAD = 15 * 1024 * 1024;
 /** Keeps a quiet connection open through proxies, and finds out when the other end has gone. */
 const PING_MS = 25_000;
@@ -68,6 +69,7 @@ const FIELD: Record<string, string> = {
 const fieldName = (path: PropertyKey[]) => path.map((part) => (typeof part === "number" ? `row ${part + 1}` : FIELD[String(part)] ?? String(part))).join(", ");
 const messageBody = z.object({ from: required(60), text: required(280) });
 const speechBody = z.object({ parentId: z.string(), text: required(300) });
+const callbackBody = z.object({ name: text(60).default(""), phone: required(30) });
 const familyCallBody = z.object({ who: required(60).optional() });
 const medicineBody = z.object({ ...medicineFields, aliases: aliases.default([]) });
 const medicinePatch = z.object({ ...medicineFields, aliases }).partial();
@@ -122,12 +124,15 @@ const scheduled = (schedule: Medicine[], name: string, genericName = "") => find
 
 export const samplePath = (id: string) => resolve(ROOT, "apps/server/assets/prescriptions", `${id}.png`);
 
-export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = false, log = SILENT, phone = null, onPhone }: { db: Db; sarvam: SarvamClient; now?: () => Date; sweepOnBoot?: boolean; log?: Log; phone?: PhoneConfig | null; /** Gets the desk, to open its line and close it again. */ onPhone?: (desk: PhoneDesk) => void }) {
+export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = false, log = SILENT, phone = null, onPhone, onTalk }: { db: Db; sarvam: SarvamClient; now?: () => Date; sweepOnBoot?: boolean; log?: Log; phone?: PhoneConfig | null; /** Gets the desk, to open its line and close it again. */ onPhone?: (desk: PhoneDesk) => void; /** Gets the browser's line, to open it on the server. */ onTalk?: (talk: TalkDesk) => void }) {
   const repo = new Repo(db);
   const listeners = new Set<(event: AlertEvent) => void>();
   const calls = new CallService(repo, sarvam, now, log, (event) => { for (const tell of listeners) tell(event); });
   const desk = new PhoneDesk(phone, calls, sarvam, log);
   onPhone?.(desk);
+  const talk = new TalkDesk(repo, calls, sarvam, log);
+  onTalk?.(talk);
+  const callbacks = new Callbacks(db, now);
   if (sweepOnBoot) void calls.sweep();
   const family = (parentId: string): FamilyCalls => {
     const today = istDate(now());
@@ -144,14 +149,8 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
     log.info(`${id} ${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - started)}ms`);
   });
 
-  // There is no login on this local app, so only this computer's own pages may talk to it.
   app.use(async (c, next) => {
-    // A page on another site can make the browser send requests here under that site's own name (DNS rebinding).
-    // Origin and Host then agree with each other, so the name itself has to be a local one, for reads as well as writes.
-    const host = c.req.header("host") ?? new URL(c.req.url).host;
-    if (!LOCAL_NAMES.has(URL.parse(`http://${host}`)?.hostname ?? "")) throw new HttpError(403, "Requests from other sites are not allowed.");
-    const origin = c.req.header("origin");
-    if (c.req.method !== "GET" && origin && URL.parse(origin)?.host !== host) throw new HttpError(403, "Requests from other sites are not allowed.");
+    if (!fromThisComputer(c.req.header("host") ?? new URL(c.req.url).host, c.req.header("origin"), c.req.method !== "GET")) throw new HttpError(403, "Requests from other sites are not allowed.");
     await next();
   });
   app.use(bodyLimit({ maxSize: MAX_UPLOAD, onError: () => { throw new HttpError(413, "That file is too large. The limit is 15 MB."); } }));
@@ -168,7 +167,7 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
   app.notFound((c) => c.json({ error: { message: "Not found.", retryable: false } }, 404));
 
   app.get("/status", (c) => c.json({
-    mode: sarvam.mode,
+    mode: sarvam.mode, talk: onTalk !== undefined && talk.ready,
     thresholds: { emergency: THRESHOLDS.emergency, missedMedicine: THRESHOLDS.missedMedicine, scam: THRESHOLDS.scam, extraDose: THRESHOLDS.extraDose, mistreatment: THRESHOLDS.mistreatment, replyBlocked: THRESHOLDS.replyBlocked },
     models: [
       { id: MODELS.speechToText, product: "Saaras v4", role: "Hears the parent" },
@@ -291,6 +290,22 @@ export function createApp({ db, sarvam, now = () => new Date(), sweepOnBoot = fa
   app.get("/parents/:id/phone", (c) => c.json(desk.state(repo.parent(c.req.param("id")))));
   app.post("/parents/:id/phone", async (c) => c.json(await desk.ring(repo.parent(c.req.param("id"))), 202));
   app.delete("/parents/:id/phone", async (c) => c.json(await desk.hangUp(repo.parent(c.req.param("id")))));
+  app.post("/parents/:id/callbacks", async (c) => {
+    const { id } = repo.parent(c.req.param("id")), { name, phone } = await body(c, callbackBody);
+    callbacks.add(id, name, phone);
+    return c.json({ asked: true }, 201);
+  });
+  app.get("/parents/:id/callbacks", (c) => c.json(callbacks.list(repo.parent(c.req.param("id")).id)));
+  app.post("/parents/:id/callbacks/:callback/ring", async (c) => {
+    const parent = repo.parent(c.req.param("id")), { id, phone } = callbacks.find(parent.id, c.req.param("callback"));
+    const state = await desk.ring({ ...parent, phone });
+    if (state.stage !== "failed") callbacks.remove(parent.id, id);
+    return c.json(state, 202);
+  });
+  app.delete("/parents/:id/callbacks/:callback", (c) => {
+    callbacks.remove(repo.parent(c.req.param("id")).id, c.req.param("callback"));
+    return c.json({ ok: true });
+  });
   app.get("/parents/:id/live", (c) => {
     const { id, calledAs } = repo.parent(c.req.param("id"));
     const { call } = repo.liveCall(id, new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString());

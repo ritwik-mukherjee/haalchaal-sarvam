@@ -186,13 +186,24 @@ export interface PhoneState {
   /** False until a phone line is set up. `why` then says what is missing. */
   ready: boolean; why: string | null;
   stage: "idle" | "ringing" | "talking" | "writing" | "done" | "unanswered" | "failed";
+  /** The number of the last call, which is not the parent's own when somebody asked for one. */
+  to: string | null;
   /** The finished call, to read. Null when nobody spoke. */
   callId: string | null;
   /** What went wrong, in plain words. */
   note: string | null;
 }
+/** Somebody who asked to be rung. The family decides whether to. */
+export interface CallbackRequest { id: string; name: string; phone: string; askedAt: string }
+/** What the open line of a browser call says beside its sound. "sound" comes right before the samples it describes. */
+export type TalkMessage =
+  | { type: "line"; text: string }
+  | { type: "sound"; sampleRate: number; /** Set on the last piece of a line. The page answers "played" once it has been heard. */ name: string | null }
+  | { type: "thinking" } | { type: "clear" } | { type: "alerts"; alerts: StoredAlert[] } | { type: "ended" } | { type: "failed" };
 export interface Status {
   mode: SarvamMode;
+  /** Whether a browser call can use the open line, where both sides can talk at once. */
+  talk: boolean;
   /** The probabilities at which an alert is raised, so the panel always draws the real line. */
   thresholds: { emergency: number; missedMedicine: number; scam: number; extraDose: number; mistreatment: number; replyBlocked: number };
   models: { id: string; product: string; role: string }[];

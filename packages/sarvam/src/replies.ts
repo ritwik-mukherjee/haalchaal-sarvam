@@ -13,10 +13,11 @@ const NAMES: Record<LanguageId | "english", [female: string, male: string]> = {
 export const companionName = (language: LanguageId | "english", voice?: VoiceGender): string => NAMES[language][voice === "male" ? 1 : 0];
 
 /** Demo Mode's fallback lines for unscripted talk. {you} is the parent's address, {child} the child's name, {me} the companion's. */
-export type Intent = "opening" | "urgent" | "missed" | "good" | "low" | "story" | "check" | "askFood" | "askMedicine" | "askSleep" | "askMemory" | "more" | "bye";
+export type Intent = "opening" | "firstOpening" | "urgent" | "missed" | "good" | "low" | "story" | "check" | "askFood" | "askMedicine" | "askSleep" | "askMemory" | "more" | "bye";
 
 export const REPLY_ENGLISH: Record<Intent, string> = {
-  opening: "Namaste {you}! I'm {me}, an AI companion. {child} asked me to see how you are. How is your day going?",
+  opening: "Namaste {you}! I'm {me}. {child} asked me to see how you are. How is your day going?",
+  firstOpening: "Namaste {you}! I'm {me}, an AI companion. {child} asked me to see how you are. How is your day going?",
   urgent: "{you}, please sit down now and don't get up. If anyone is near, call out to them. I'm flagging this for {child} right now. If you have chest pain, trouble breathing, or one side of your body feels weak, call 108 for an ambulance, or 112.",
   missed: "Never mind, {you}, it happens. Please don't take a double dose to make up for the missed tablet. Ask the doctor whether to take it now. We'll let {child} know.",
   good: "That's very good to hear, {you}. What else happened today?",
@@ -31,10 +32,11 @@ export const REPLY_ENGLISH: Record<Intent, string> = {
   bye: "Take care, {you}. We'll talk again tomorrow.",
 };
 
-// Written by an AI. "opening", "urgent" and "missed" matter most: each needs a native speaker's eye before real use.
+// Written by an AI. The openings, "urgent" and "missed" matter most: each needs a native speaker's eye before real use.
 export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
   hinglish: {
-    opening: "नमस्ते {you}! मैं {me}, एक AI साथी। {child} ने कहा कि आपका हाल पूछ लूँ। कैसा जा रहा है आज का दिन?",
+    opening: "नमस्ते {you}! मैं {me}। {child} ने कहा कि आपका हाल पूछ लूँ। कैसा जा रहा है आज का दिन?",
+    firstOpening: "नमस्ते {you}! मैं {me}, एक AI साथी। {child} ने कहा कि आपका हाल पूछ लूँ। कैसा जा रहा है आज का दिन?",
     urgent: "{you}, अभी बैठ जाइए, उठिए मत। पास में कोई हो तो आवाज़ दीजिए। हम {child} के लिए अभी यह note कर रहे हैं। सीने में दर्द, साँस की तकलीफ़, या शरीर के एक तरफ़ कमज़ोरी लगे तो 108 पर ambulance बुलाइए, या 112 पर call कीजिए।",
     missed: "कोई बात नहीं {you}, हो जाता है। बस छूटी हुई tablet के बदले double dose मत लीजिए। अब लेनी है या नहीं, doctor से पूछ लीजिए। हम {child} को बता देंगे।",
     good: "ये तो बहुत अच्छी बात है, {you}। और आज क्या-क्या हुआ?",
@@ -49,7 +51,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "अपना ध्यान रखिए, {you}। कल फिर बात करेंगे।",
   },
   hindi: {
-    opening: "नमस्ते {you}! मैं {me}, एक AI साथी। {child} ने कहा कि आपका हाल पूछ लूँ। आज का दिन कैसा बीत रहा है?",
+    opening: "नमस्ते {you}! मैं {me}। {child} ने कहा कि आपका हाल पूछ लूँ। आज का दिन कैसा बीत रहा है?",
+    firstOpening: "नमस्ते {you}! मैं {me}, एक AI साथी। {child} ने कहा कि आपका हाल पूछ लूँ। आज का दिन कैसा बीत रहा है?",
     urgent: "{you}, अभी बैठ जाइए और उठिए मत। पास में कोई हो तो उन्हें आवाज़ दीजिए। हम {child} के लिए यह अभी दर्ज कर रहे हैं। सीने में दर्द हो, साँस लेने में तकलीफ़ हो, या शरीर के एक तरफ़ कमज़ोरी लगे, तो 108 पर एम्बुलेंस बुलाइए या 112 पर फ़ोन कीजिए।",
     missed: "कोई बात नहीं {you}, ऐसा हो जाता है। बस छूटी हुई गोली के बदले दुगनी खुराक मत लीजिए। अब लेनी है या नहीं, यह डॉक्टर से पूछ लीजिए। हम {child} को बता देंगे।",
     good: "यह सुनकर बहुत अच्छा लगा, {you}। आज और क्या हुआ?",
@@ -64,7 +67,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "अपना ख़याल रखिए, {you}। कल फिर बात करेंगे।",
   },
   marathi: {
-    opening: "नमस्कार {you}! मी {me}, एक AI सोबती. {child} नं तुमची ख्यालीखुशाली विचारायला सांगितलंय. आजचा दिवस कसा चाललाय?",
+    opening: "नमस्कार {you}! मी {me}. {child} नं तुमची ख्यालीखुशाली विचारायला सांगितलंय. आजचा दिवस कसा चाललाय?",
+    firstOpening: "नमस्कार {you}! मी {me}, एक AI सोबती. {child} नं तुमची ख्यालीखुशाली विचारायला सांगितलंय. आजचा दिवस कसा चाललाय?",
     urgent: "{you}, आत्ता खाली बसा, उठू नका. जवळ कोणी असेल तर त्यांना हाक मारा. आम्ही {child} साठी हे आत्ता नोंदवतोय. छातीत दुखत असेल, श्वास घ्यायला त्रास होत असेल किंवा शरीराची एक बाजू कमजोर वाटत असेल तर 108 ला फोन करून ॲम्ब्युलन्स बोलवा, किंवा 112 ला फोन करा.",
     missed: "काही हरकत नाही {you}, होतं असं. फक्त राहिलेल्या गोळीच्या बदल्यात दुप्पट डोस घेऊ नका. आता घ्यायची की नाही ते डॉक्टरांना विचारा. आम्ही {child} ला सांगतो.",
     good: "हे ऐकून खूप छान वाटलं, {you}. आज अजून काय काय झालं?",
@@ -79,7 +83,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "काळजी घ्या, {you}. उद्या परत बोलूया.",
   },
   tamil: {
-    opening: "வணக்கம் {you}! நான் {me}, ஒரு AI உதவியாளர். உங்களை நலம் விசாரிக்கச் சொல்லி {child} சொன்னாங்க. இன்னைக்கு நாள் எப்படிப் போகுது?",
+    opening: "வணக்கம் {you}! நான் {me}. உங்களை நலம் விசாரிக்கச் சொல்லி {child} சொன்னாங்க. இன்னைக்கு நாள் எப்படிப் போகுது?",
+    firstOpening: "வணக்கம் {you}! நான் {me}, ஒரு AI உதவியாளர். உங்களை நலம் விசாரிக்கச் சொல்லி {child} சொன்னாங்க. இன்னைக்கு நாள் எப்படிப் போகுது?",
     urgent: "{you}, இப்பவே உட்காருங்க, எழுந்திருக்காதீங்க. பக்கத்துல யாராவது இருந்தா கூப்பிடுங்க. {child} பார்க்கறதுக்காக இதை இப்பவே குறிச்சு வைக்கறோம். நெஞ்சு வலியோ, மூச்சு விட கஷ்டமோ, உடம்புல ஒரு பக்கம் பலவீனமோ இருந்தா 108-க்கு ஃபோன் பண்ணி ஆம்புலன்ஸ் வரச் சொல்லுங்க, இல்லன்னா 112-க்கு ஃபோன் பண்ணுங்க.",
     missed: "பரவாயில்லை {you}, இது நடக்கறதுதான். விட்டுப்போன மாத்திரைக்குப் பதிலா டபுள் டோஸ் போடாதீங்க. இப்போ போடலாமான்னு டாக்டர் கிட்ட கேளுங்க. {child} கிட்ட நாங்க சொல்றோம்.",
     good: "கேட்கவே சந்தோஷமா இருக்கு, {you}. இன்னைக்கு வேற என்ன நடந்தது?",
@@ -94,7 +99,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "உடம்பைப் பார்த்துக்கோங்க, {you}. நாளைக்கு மறுபடியும் பேசலாம்.",
   },
   telugu: {
-    opening: "నమస్కారం {you}! నేను {me}, ఒక AI తోడు. మీ బాగోగులు అడగమని {child} చెప్పారు. ఈ రోజు ఎలా గడుస్తోంది?",
+    opening: "నమస్కారం {you}! నేను {me}. మీ బాగోగులు అడగమని {child} చెప్పారు. ఈ రోజు ఎలా గడుస్తోంది?",
+    firstOpening: "నమస్కారం {you}! నేను {me}, ఒక AI తోడు. మీ బాగోగులు అడగమని {child} చెప్పారు. ఈ రోజు ఎలా గడుస్తోంది?",
     urgent: "{you}, ఇప్పుడే కూర్చోండి, లేవకండి. దగ్గరలో ఎవరైనా ఉంటే పిలవండి. {child} కోసం దీన్ని ఇప్పుడే నమోదు చేస్తున్నాం. ఛాతీలో నొప్పిగా ఉన్నా, ఊపిరి ఆడకపోయినా, శరీరంలో ఒక వైపు బలహీనంగా అనిపించినా 108 కి ఫోన్ చేసి అంబులెన్స్ పిలవండి, లేదా 112 కి ఫోన్ చేయండి.",
     missed: "పర్వాలేదు {you}, అప్పుడప్పుడు అలా జరుగుతూ ఉంటుంది. మర్చిపోయిన మాత్రకు బదులుగా డబుల్ డోస్ వేసుకోకండి. ఇప్పుడు వేసుకోవాలా వద్దా అని డాక్టర్ని అడగండి. మేము {child} కి చెప్తాం.",
     good: "వినడానికి చాలా సంతోషంగా ఉంది, {you}. ఈ రోజు ఇంకేం జరిగింది?",
@@ -109,7 +115,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "జాగ్రత్తగా ఉండండి, {you}. రేపు మళ్ళీ మాట్లాడుకుందాం.",
   },
   bengali: {
-    opening: "নমস্কার {you}! আমি {me}, একজন AI সহায়ক। {child} আপনার খোঁজ নিতে বলেছে। আজ দিনটা কেমন কাটছে?",
+    opening: "নমস্কার {you}! আমি {me}। {child} আপনার খোঁজ নিতে বলেছে। আজ দিনটা কেমন কাটছে?",
+    firstOpening: "নমস্কার {you}! আমি {me}, একজন AI সহায়ক। {child} আপনার খোঁজ নিতে বলেছে। আজ দিনটা কেমন কাটছে?",
     urgent: "{you}, এখনই বসে পড়ুন, উঠবেন না। কাছে কেউ থাকলে ডাকুন। আমরা {child}-এর জন্য এটা এখনই লিখে রাখছি। বুকে ব্যথা বা শ্বাসকষ্ট হলে, কিংবা শরীরের এক পাশ দুর্বল লাগলে 108 নম্বরে ফোন করে অ্যাম্বুলেন্স ডাকুন, অথবা 112 নম্বরে ফোন করুন।",
     missed: "কোনো ব্যাপার না {you}, এরকম হয়। শুধু বাদ পড়া ওষুধের বদলে ডবল ডোজ খাবেন না। এখন খাবেন কি না, ডাক্তারকে জিজ্ঞেস করুন। আমরা {child}-কে বলে দেব।",
     good: "শুনে খুব ভালো লাগল, {you}। আজ আর কী কী হলো?",
@@ -124,7 +131,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "নিজের খেয়াল রাখবেন, {you}। কাল আবার কথা হবে।",
   },
   kannada: {
-    opening: "ನಮಸ್ಕಾರ {you}! ನಾನು {me}, ಒಂದು AI ಸಹಾಯಕ. ನಿಮ್ಮ ಕ್ಷೇಮ ವಿಚಾರಿಸಲು {child} ಹೇಳಿದ್ದಾರೆ. ಇವತ್ತಿನ ದಿನ ಹೇಗೆ ಹೋಗ್ತಿದೆ?",
+    opening: "ನಮಸ್ಕಾರ {you}! ನಾನು {me}. ನಿಮ್ಮ ಕ್ಷೇಮ ವಿಚಾರಿಸಲು {child} ಹೇಳಿದ್ದಾರೆ. ಇವತ್ತಿನ ದಿನ ಹೇಗೆ ಹೋಗ್ತಿದೆ?",
+    firstOpening: "ನಮಸ್ಕಾರ {you}! ನಾನು {me}, ಒಂದು AI ಸಹಾಯಕ. ನಿಮ್ಮ ಕ್ಷೇಮ ವಿಚಾರಿಸಲು {child} ಹೇಳಿದ್ದಾರೆ. ಇವತ್ತಿನ ದಿನ ಹೇಗೆ ಹೋಗ್ತಿದೆ?",
     urgent: "{you}, ಈಗಲೇ ಕುಳಿತುಕೊಳ್ಳಿ, ಏಳಬೇಡಿ. ಹತ್ತಿರ ಯಾರಾದರೂ ಇದ್ದರೆ ಕೂಗಿ ಕರೆಯಿರಿ. {child} ಗಾಗಿ ಇದನ್ನು ಈಗಲೇ ದಾಖಲಿಸುತ್ತಿದ್ದೇವೆ. ಎದೆ ನೋವು, ಉಸಿರಾಟದ ತೊಂದರೆ ಇದ್ದರೆ, ಅಥವಾ ದೇಹದ ಒಂದು ಬದಿ ದುರ್ಬಲ ಅನಿಸಿದರೆ 108ಕ್ಕೆ ಕರೆ ಮಾಡಿ ಆಂಬ್ಯುಲೆನ್ಸ್ ಕರೆಸಿ, ಅಥವಾ 112ಕ್ಕೆ ಕರೆ ಮಾಡಿ.",
     missed: "ಪರವಾಗಿಲ್ಲ {you}, ಹೀಗಾಗುತ್ತದೆ. ಬಿಟ್ಟುಹೋದ ಮಾತ್ರೆಯ ಬದಲಿಗೆ ಡಬಲ್ ಡೋಸ್ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ. ಈಗ ತೆಗೆದುಕೊಳ್ಳಬೇಕೋ ಬೇಡವೋ ಅಂತ ಡಾಕ್ಟರನ್ನು ಕೇಳಿ. ನಾವು {child} ಗೆ ಹೇಳುತ್ತೇವೆ.",
     good: "ಕೇಳಿ ತುಂಬಾ ಸಂತೋಷವಾಯಿತು, {you}. ಇವತ್ತು ಇನ್ನೇನು ನಡೆಯಿತು?",
@@ -139,7 +147,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "ಆರೋಗ್ಯ ನೋಡಿಕೊಳ್ಳಿ, {you}. ನಾಳೆ ಮತ್ತೆ ಮಾತಾಡೋಣ.",
   },
   gujarati: {
-    opening: "નમસ્તે {you}! હું {me}, એક AI સાથી. {child} એ કહ્યું કે તમારા ખબરઅંતર પૂછી લઉં. આજનો દિવસ કેવો જાય છે?",
+    opening: "નમસ્તે {you}! હું {me}. {child} એ કહ્યું કે તમારા ખબરઅંતર પૂછી લઉં. આજનો દિવસ કેવો જાય છે?",
+    firstOpening: "નમસ્તે {you}! હું {me}, એક AI સાથી. {child} એ કહ્યું કે તમારા ખબરઅંતર પૂછી લઉં. આજનો દિવસ કેવો જાય છે?",
     urgent: "{you}, હમણાં જ બેસી જાઓ, ઊભા ન થશો. નજીકમાં કોઈ હોય તો બૂમ પાડીને બોલાવો. અમે {child} માટે આ હમણાં જ નોંધીએ છીએ. છાતીમાં દુખાવો, શ્વાસની તકલીફ, કે શરીરની એક બાજુ નબળાઈ લાગે તો 108 પર ફોન કરીને એમ્બ્યુલન્સ બોલાવો, અથવા 112 પર ફોન કરો.",
     missed: "કંઈ વાંધો નહીં {you}, એવું થાય. બસ રહી ગયેલી ગોળીના બદલામાં ડબલ ડોઝ ન લેશો. હવે લેવી કે નહીં તે ડૉક્ટરને પૂછી લો. અમે {child} ને કહી દઈશું.",
     good: "સાંભળીને ખૂબ આનંદ થયો, {you}. આજે બીજું શું થયું?",
@@ -154,7 +163,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "ધ્યાન રાખજો, {you}. કાલે ફરી વાત કરીશું.",
   },
   malayalam: {
-    opening: "നമസ്കാരം {you}! ഞാൻ {me}, ഒരു AI സഹായി. വിശേഷങ്ങൾ ചോദിക്കാൻ {child} പറഞ്ഞു. ഇന്നത്തെ ദിവസം എങ്ങനെ പോകുന്നു?",
+    opening: "നമസ്കാരം {you}! ഞാൻ {me}. വിശേഷങ്ങൾ ചോദിക്കാൻ {child} പറഞ്ഞു. ഇന്നത്തെ ദിവസം എങ്ങനെ പോകുന്നു?",
+    firstOpening: "നമസ്കാരം {you}! ഞാൻ {me}, ഒരു AI സഹായി. വിശേഷങ്ങൾ ചോദിക്കാൻ {child} പറഞ്ഞു. ഇന്നത്തെ ദിവസം എങ്ങനെ പോകുന്നു?",
     urgent: "{you}, ഇപ്പോൾത്തന്നെ ഇരിക്കൂ, എഴുന്നേൽക്കരുത്. അടുത്ത് ആരെങ്കിലും ഉണ്ടെങ്കിൽ വിളിക്കൂ. ഇത് {child} അറിയണം, ഞങ്ങൾ ഇപ്പോൾ രേഖപ്പെടുത്തുന്നുണ്ട്. നെഞ്ചുവേദനയോ ശ്വാസതടസ്സമോ ശരീരത്തിന്റെ ഒരു വശത്ത് തളർച്ചയോ തോന്നിയാൽ 108-ൽ വിളിച്ച് ആംബുലൻസ് വരുത്തൂ, അല്ലെങ്കിൽ 112-ൽ വിളിക്കൂ.",
     missed: "സാരമില്ല {you}, അങ്ങനെയൊക്കെ സംഭവിക്കും. വിട്ടുപോയ ഗുളികയ്ക്ക് പകരം ഡബിൾ ഡോസ് കഴിക്കരുത്. ഇപ്പോൾ കഴിക്കണോ വേണ്ടയോ എന്ന് ഡോക്ടറോട് ചോദിക്കൂ. {child} കൂടി അറിഞ്ഞിരിക്കട്ടെ, ഞങ്ങൾ പറയാം.",
     good: "കേട്ടിട്ട് വളരെ സന്തോഷം, {you}. ഇന്ന് വേറെ എന്തൊക്കെ ഉണ്ടായി?",
@@ -169,7 +179,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "ശ്രദ്ധിക്കണേ, {you}. നാളെ വീണ്ടും സംസാരിക്കാം.",
   },
   odia: {
-    opening: "ନମସ୍କାର {you}! ମୁଁ {me}, ଜଣେ AI ସହାୟକ। {child} ଆପଣଙ୍କ ଭଲମନ୍ଦ ପଚାରିବାକୁ କହିଛନ୍ତି। ଆଜି ଦିନଟା କେମିତି ଯାଉଛି?",
+    opening: "ନମସ୍କାର {you}! ମୁଁ {me}। {child} ଆପଣଙ୍କ ଭଲମନ୍ଦ ପଚାରିବାକୁ କହିଛନ୍ତି। ଆଜି ଦିନଟା କେମିତି ଯାଉଛି?",
+    firstOpening: "ନମସ୍କାର {you}! ମୁଁ {me}, ଜଣେ AI ସହାୟକ। {child} ଆପଣଙ୍କ ଭଲମନ୍ଦ ପଚାରିବାକୁ କହିଛନ୍ତି। ଆଜି ଦିନଟା କେମିତି ଯାଉଛି?",
     urgent: "{you}, ଏବେ ବସିଯାଆନ୍ତୁ, ଉଠନ୍ତୁ ନାହିଁ। ପାଖରେ କେହି ଥିଲେ ଡାକନ୍ତୁ। ଆମେ {child} ପାଇଁ ଏହା ଏବେ ଲେଖି ରଖୁଛୁ। ଛାତିରେ ଯନ୍ତ୍ରଣା, ନିଶ୍ୱାସ ନେବାରେ କଷ୍ଟ, କିମ୍ବା ଶରୀରର ଗୋଟିଏ ପାଖରେ ଦୁର୍ବଳତା ଲାଗିଲେ 108 କୁ ଫୋନ୍ କରି ଆମ୍ବୁଲାନ୍ସ ଡାକନ୍ତୁ, କିମ୍ବା 112 କୁ ଫୋନ୍ କରନ୍ତୁ।",
     missed: "କିଛି କଥା ନାହିଁ {you}, ଏମିତି ହୁଏ। ଛାଡ଼ିଯାଇଥିବା ଔଷଧ ବଦଳରେ ଡବଲ୍ ଡୋଜ୍ ଖାଆନ୍ତୁ ନାହିଁ। ଏବେ ଖାଇବେ କି ନାହିଁ ଡାକ୍ତରଙ୍କୁ ପଚାରନ୍ତୁ। ଆମେ {child} କୁ କହିବୁ।",
     good: "ଶୁଣି ବହୁତ ଖୁସି ଲାଗିଲା, {you}। ଆଜି ଆଉ କ'ଣ ହେଲା?",
@@ -184,7 +195,8 @@ export const REPLIES: Record<LanguageId, Record<Intent, string>> = {
     bye: "ନିଜର ଯତ୍ନ ନିଅନ୍ତୁ, {you}। କାଲି ପୁଣି କଥା ହେବା।",
   },
   punjabi: {
-    opening: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {you}! ਮੈਂ {me}, ਇੱਕ AI ਸਾਥੀ। {child} ਨੇ ਕਿਹਾ ਕਿ ਤੁਹਾਡਾ ਹਾਲ ਪੁੱਛ ਲਵਾਂ। ਅੱਜ ਦਾ ਦਿਨ ਕਿਵੇਂ ਲੰਘ ਰਿਹਾ ਹੈ?",
+    opening: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {you}! ਮੈਂ {me}। {child} ਨੇ ਕਿਹਾ ਕਿ ਤੁਹਾਡਾ ਹਾਲ ਪੁੱਛ ਲਵਾਂ। ਅੱਜ ਦਾ ਦਿਨ ਕਿਵੇਂ ਲੰਘ ਰਿਹਾ ਹੈ?",
+    firstOpening: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {you}! ਮੈਂ {me}, ਇੱਕ AI ਸਾਥੀ। {child} ਨੇ ਕਿਹਾ ਕਿ ਤੁਹਾਡਾ ਹਾਲ ਪੁੱਛ ਲਵਾਂ। ਅੱਜ ਦਾ ਦਿਨ ਕਿਵੇਂ ਲੰਘ ਰਿਹਾ ਹੈ?",
     urgent: "{you}, ਹੁਣੇ ਬੈਠ ਜਾਓ, ਉੱਠਣਾ ਨਹੀਂ। ਨੇੜੇ ਕੋਈ ਹੋਵੇ ਤਾਂ ਆਵਾਜ਼ ਮਾਰੋ। ਅਸੀਂ {child} ਲਈ ਇਹ ਹੁਣੇ ਨੋਟ ਕਰ ਰਹੇ ਹਾਂ। ਛਾਤੀ ਵਿੱਚ ਦਰਦ, ਸਾਹ ਦੀ ਤਕਲੀਫ਼, ਜਾਂ ਸਰੀਰ ਦੇ ਇੱਕ ਪਾਸੇ ਕਮਜ਼ੋਰੀ ਲੱਗੇ ਤਾਂ 108 'ਤੇ ਫ਼ੋਨ ਕਰਕੇ ਐਂਬੂਲੈਂਸ ਬੁਲਾਓ, ਜਾਂ 112 'ਤੇ ਫ਼ੋਨ ਕਰੋ।",
     missed: "ਕੋਈ ਗੱਲ ਨਹੀਂ {you}, ਹੋ ਜਾਂਦਾ ਹੈ। ਬੱਸ ਰਹਿ ਗਈ ਗੋਲੀ ਦੇ ਬਦਲੇ ਡਬਲ ਡੋਜ਼ ਨਾ ਲਿਓ। ਹੁਣ ਲੈਣੀ ਹੈ ਜਾਂ ਨਹੀਂ, ਡਾਕਟਰ ਨੂੰ ਪੁੱਛ ਲਓ। ਅਸੀਂ {child} ਨੂੰ ਦੱਸ ਦਿਆਂਗੇ।",
     good: "ਸੁਣ ਕੇ ਬਹੁਤ ਚੰਗਾ ਲੱਗਾ, {you}। ਅੱਜ ਹੋਰ ਕੀ ਹੋਇਆ?",
@@ -205,12 +217,13 @@ const fill = (template: string, you: string, child: string, me = "") => template
 export const renderReply = (language: LanguageId, intent: Intent, names: { address: string; child: string; voice?: VoiceGender }): string =>
   fill(REPLIES[language][intent], nativeAddress(names.address, language), names.child, companionName(language, names.voice));
 
-/** The first line of an unscripted call. It says who is calling, that it is an AI, and who asked it to, then asks about their day.
+/** The first line of an unscripted call: who is calling, who asked it to, then their day. On the very first call it also says, once, that it is an AI.
  *  A fixed line, so the call starts without waiting for the model. The default name is for voice checks only. */
-export const openingLine = (language: LanguageId, address: string, child = "Rohan", voice?: VoiceGender): string =>
-  renderReply(language, "opening", { address, child, voice });
+export const openingLine = (language: LanguageId, address: string, child = "Rohan", voice?: VoiceGender, first = false): string =>
+  renderReply(language, first ? "firstOpening" : "opening", { address, child, voice });
 
-export const openingEnglish = (address: string, child: string, voice?: VoiceGender): string => fill(REPLY_ENGLISH.opening, address, child, companionName("english", voice));
+export const openingEnglish = (address: string, child: string, voice?: VoiceGender, first = false): string =>
+  fill(REPLY_ENGLISH[first ? "firstOpening" : "opening"], address, child, companionName("english", voice));
 
 /** How a family message is read out. Fixed text, so the language model never touches the family's words. */
 export const MESSAGE_ENGLISH = "There is a message from {from}: {text} Would you like to say something back?";

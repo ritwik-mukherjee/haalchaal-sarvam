@@ -51,11 +51,11 @@ describe("saaras:v4", () => {
 });
 
 describe("bulbul:v4-flash", () => {
-  it("asks for a slower pace and a voice that matches the language", async () => {
+  it("asks for an even pace and a voice that matches the language", async () => {
     const { client, sent } = clientWith(() => [200, { request_id: "r", audios: ["UklGRg=="] }]);
     const { data } = await client.speak({ text: "नमस्कार", language: "marathi", speaker: "gokul_ta_narration" });
     expect(sent[0]!.path).toBe("/text-to-speech");
-    expect(sent[0]!.json).toMatchObject({ model: "bulbul:v4-flash", language_code: "mr-IN", pace: 0.92, speaker: "ishita_mr_conversational" });
+    expect(sent[0]!.json).toMatchObject({ model: "bulbul:v4-flash", language_code: "mr-IN", pace: 1, speaker: "ishita_mr_conversational" });
     expect(data.audioBase64).toBe("UklGRg==");
   });
 });

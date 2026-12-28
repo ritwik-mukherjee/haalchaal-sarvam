@@ -195,16 +195,26 @@ export class CallService {
       this.repo.setMessageSpoken(taken.id, language, await this.intoTheirLanguage(run, taken.text, language));
     }
     const message = taken && this.repo.messageOfCall(callId);
-    const voice = resolveVoice(language, this.voiceFor(parent, language)).gender;
-    const plain = scenario?.opening ?? { text: openingLine(language, parent.calledAs, parent.childName, voice), english: openingEnglish(parent.calledAs, parent.childName, voice) };
+    const plain = scenario?.opening ?? this.opening(parent, language);
     const said = message ? openingWithMessage(language, plain, message) : null;
     const text = said?.text ?? plain.text;
-    const [audio, english] = await Promise.all([
-      run.attempt(this.sarvam.speak({ text, language, speaker: this.voiceFor(parent, language), ...(forPhone ? { forPhone } : {}) })),
-      said?.english ?? this.translate(run, text, language, "companion"),
-    ]);
+    const english = said ? said.english ?? await this.translate(run, text, language, "companion") : plain.english;
+    const audio = await run.attempt(this.sarvam.speak({ text, language, speaker: this.voiceFor(parent, language), ...(forPhone ? { forPhone } : {}) }));
     const opening = this.repo.addTurn(callId, { role: "agent", text, english, triage: null, telemetry: run.telemetry, createdAt: this.now().toISOString() });
     return { callId, opening, audio, message, telemetry: run.telemetry, warnings: run.warnings };
+  }
+
+  private opening(parent: Parent, language: LanguageId): { text: string; english: string } {
+    const voice = resolveVoice(language, this.voiceFor(parent, language)).gender;
+    // It says that it is an AI once, on the first call. After that they know, and it is not repeated at them every day.
+    const first = this.repo.recentCalls(parent.id, 1).length === 0;
+    return { text: openingLine(language, parent.calledAs, parent.childName, voice, first), english: openingEnglish(parent.calledAs, parent.childName, voice, first) };
+  }
+  /** Has the usual first line voiced before anyone calls. The Sarvam client keeps the sound, so the greeting starts at once even on a weak connection. */
+  async warm(): Promise<void> {
+    for (const parent of this.repo.parents()) {
+      await this.sarvam.speak({ text: this.opening(parent, parent.language).text, language: parent.language, speaker: this.voiceFor(parent, parent.language) }).catch(() => {}); // the call itself will ask again
+    }
   }
 
   /** On a phone the call is made ready while it rings. It counts from here. */

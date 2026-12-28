@@ -8,7 +8,7 @@ Every call goes through the official [`sarvamai`](https://www.npmjs.com/package/
 | Saaras v4, realtime | `saaras:v4` | `speechToTextRealtimeStreaming.connect` | `/speech-to-text-realtime/ws` | Hears a whole [phone call](PHONE.md) as it happens, also while the companion speaks, so the parent can interrupt |
 | Sarvam Prism | `sarvam-prism` | `decisions.create` | `/v2/systemone` | Judges every line, checks the companion's own reply, and reviews the finished call |
 | Sarvam 105B Conversations | `sarvam-105b-conversations` | `chat.completionsV2` | `/v2/chat/completions` | Holds the conversation, steered by Prism, and puts calls and stories into English |
-| Bulbul v4 Flash | `bulbul:v4-flash` | `textToSpeech.convert` | `/text-to-speech` | Speaks, with voices for all 11 languages, `pace: 0.92` |
+| Bulbul v4 Flash | `bulbul:v4-flash` | `textToSpeech.convert` | `/text-to-speech` | Speaks, with voices for all 11 languages, `pace: 1` |
 | Sarvam 105B | `sarvam-105b` | `chat.completionsV2` | `/v2/chat/completions` | Writes up the call with `response_format: json_schema`, and looks once more for a story if the write-up has none |
 | Mayura | `mayura:v1` | `text.translate` | `/translate` | Family messages into the parent's language, and English when the conversation model does not answer |
 | Sarvam Translate | `sarvam-translate:v1` | `text.translate` | `/translate` | Stories into the other scheduled languages |

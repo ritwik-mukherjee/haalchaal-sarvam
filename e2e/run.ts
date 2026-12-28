@@ -11,7 +11,7 @@ import { familySteps } from "./flows-family.ts";
 
 // E2E_PART=2/4 runs the second quarter of the flows, with its own port and database, so parts can run side by side.
 const [PART, PARTS] = (process.env.E2E_PART ?? "1/1").split("/").map(Number) as [number, number];
-const PORT = String(8788 + PART); // not 8788, so a running dev server is left alone
+const PORT = process.env.E2E_PORT ?? String(8788 + PART); // not 8788, so a running dev server is left alone
 const URL = `http://localhost:${PORT}`;
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const SHOTS = process.env.E2E_SHOTS;
@@ -136,6 +136,32 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.getByText("Before anything answers her").waitFor({ timeout: 60_000 });
     assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight)), 0, "the tour runs below the window");
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "desktop-tour.png") });
+    await page.close();
+  }],
+  ["a visitor asks for a call, and the family sees it and decides", async (browser) => {
+    const phone = await open(browser, 360, 780);
+    await phone.goto(`${URL}/try`, { waitUntil: "networkidle" });
+    await audit(phone, "phone-try");
+    await phone.getByLabel("Mobile number").fill("12345");
+    await phone.getByRole("button", { name: "Ask for a call" }).click();
+    await phone.getByText("Enter a 10-digit Indian mobile number.").waitFor();
+    await audit(phone, "phone-try-wrong");
+    await phone.getByLabel("Mobile number").fill("+91 98765 43210");
+    await phone.getByLabel("Your name").fill("Neha");
+    await phone.getByRole("button", { name: "Ask for a call" }).click();
+    await phone.getByRole("heading", { name: "We have your number." }).waitFor();
+    await phone.close();
+    const page = await open(browser, 1360, 900);
+    await page.goto(`${URL}/try`, { waitUntil: "networkidle" });
+    await audit(page, "desktop-try");
+    await page.goto(`${URL}/`);
+    await page.getByRole("heading", { name: "Someone asked for a call" }).waitFor();
+    await audit(page, "desktop-callback");
+    expected.push(/409/);
+    await page.getByRole("button", { name: "Ring Neha" }).click(); // Demo Mode has no phone line, and says so
+    await page.getByText("Phone calls need Live Mode, with a Sarvam key.").waitFor();
+    await page.getByRole("button", { name: "Remove Neha" }).click();
+    await page.getByRole("heading", { name: "Someone asked for a call" }).waitFor({ state: "detached" });
     await page.close();
   }],
   ["the story call saves a translated memory", async (browser) => {
@@ -309,8 +335,7 @@ const steps: [string, (browser: Browser) => Promise<void>][] = [
     await page.getByRole("button", { name: "Add 3 to the schedule" }).click();
     await page.getByRole("heading", { name: "Schedule updated" }).waitFor();
     await page.getByRole("link", { name: "Today" }).click();
-    await page.getByRole("heading", { name: "Today's medicines" }).waitFor();
-    await page.getByText("Amlodipine", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "Amma's day" }).getByText("Amlodipine").waitFor();
     await page.close();
   }],
   ["a language change is saved with a matching voice, and reset brings the family back", async (browser) => {

@@ -30,7 +30,7 @@ export function chime(): void {
   }
 }
 
-function meter(source: AudioNode, ctx: AudioContext): () => void {
+export function meter(source: AudioNode, ctx: AudioContext): () => void {
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 512;
   source.connect(analyser);
@@ -168,7 +168,7 @@ export interface Recording { audio: Blob; hint: string }
 export interface Recorder { done: Promise<Recording>; stop: () => void; cancel: () => void }
 
 const MAX_MS = 28_000; // Saaras REST accepts up to 30 seconds
-const SILENCE_MS = 2_200; // older speakers pause mid-sentence, so wait
+const SILENCE_MS = 1_400; // older speakers pause mid-sentence, so wait, but a longer wait felt like nobody was there
 const NOTHING_MS = 10_000;
 
 /** In Demo Mode the browser does the listening, and Firefox can't. */
@@ -211,6 +211,11 @@ export class ListenError extends Error {
   constructor(message: string, readonly why: "silence" | "blocked") { super(message); }
 }
 
+const micProblem = (error: unknown) => new ListenError(MIC_PROBLEM[error instanceof DOMException ? error.name : ""] ?? "The microphone could not be opened. You can type instead.", "blocked");
+/** The microphone for a whole call. */
+export const openMicrophone = (): Promise<MediaStream> =>
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch((error: unknown) => { throw micProblem(error); });
+
 /** Records one turn. Stops on request, after a pause, or at Saaras's length limit. `onStop` runs as soon as it stops listening. */
 export async function record(languageCode: string, useBrowserRecognition: boolean, onStop: () => void): Promise<Recorder> {
   if (!navigator.mediaDevices?.getUserMedia) throw new ListenError("This browser can't record audio. Type instead.", "blocked");
@@ -218,7 +223,7 @@ export async function record(languageCode: string, useBrowserRecognition: boolea
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch (error) {
-    throw new ListenError(MIC_PROBLEM[error instanceof DOMException ? error.name : ""] ?? "The microphone could not be opened. You can type instead.", "blocked");
+    throw micProblem(error);
   }
   const release = () => { for (const track of stream.getTracks()) track.stop(); };
   // A line may have started while the browser was asking for permission. It would be recorded as the parent's words.

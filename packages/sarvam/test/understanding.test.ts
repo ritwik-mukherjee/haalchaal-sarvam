@@ -60,7 +60,9 @@ describe("Demo Mode's conversation", () => {
     expect(REPLIES[language].urgent).toContain("108");
     expect(REPLIES[language].urgent).toContain("112");
     expect(REPLIES[language].missed).not.toMatch(/\d/);
-    expect(REPLIES[language].opening).toMatch(/\{me\}.*AI.*\{child\}/); // its name, that it is an AI, and who asked it to call
+    expect(REPLIES[language].firstOpening).toMatch(/\{me\}.*AI.*\{child\}/); // its name, that it is an AI, and who asked it to call
+    expect(REPLIES[language].opening).toMatch(/\{me\}.*\{child\}/);
+    expect(REPLIES[language].opening).not.toContain("AI"); // said once, on the first call
   });
 });
 

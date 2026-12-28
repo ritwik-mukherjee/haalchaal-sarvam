@@ -110,7 +110,7 @@ describe("free conversation", () => {
       expect(english).not.toMatch(/[{}]/);
     }
     expect((await demo.translate({ text: openingLine(language, "Amma", "Meera"), source: "auto", target: "en-IN" })).data.text)
-      .toBe("Namaste Amma! I'm Meena, an AI companion. Meera asked me to see how you are. How is your day going?");
+      .toBe("Namaste Amma! I'm Meena. Meera asked me to see how you are. How is your day going?");
   });
   it("admits when it has no translation instead of inventing one", async () => {
     expect((await demo.translate({ text: "कुछ नया वाक्य", source: "hi-IN", target: "en-IN" })).data.text).toBeNull();

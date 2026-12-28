@@ -27,6 +27,9 @@ The choices that shaped HaalChaal, and why. How the pieces fit together is in [A
 - **Demo Mode never passes itself off as real.** Results are marked simulated, no latency is invented, and it will not pretend to read your own prescription.
 - **The prepared lines were drafted and cross-checked by AI.** They have not been read by native speakers yet. The sheet for doing that is [LANGUAGE_REVIEW.md](LANGUAGE_REVIEW.md).
 
+- **It says it is an AI once, not every day.** A listener told us that opening every call with it would put a grandparent off. So it is said on the very first call, and always when asked. The companion never claims to be a person.
+- **Asking for a call does not place one.** Anyone can type anyone's number, so a person in the family decides.
+
 ## Engineering
 
 - **SDK version.** We use `sarvamai` 1.1.25, the latest stable release on 25 December 2026. 1.1.26 exists only as an alpha. Voices added since are typed by hand until it is stable.

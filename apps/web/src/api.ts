@@ -1,5 +1,5 @@
 import type {
-  Ask, CallPage, FamilyCalls, FamilyMessage, LiveCall,
+  Ask, CallbackRequest, CallPage, FamilyCalls, FamilyMessage, LiveCall,
   CallEnd, CallStart, Dashboard, DoctorData, Medicine, Memory, Parent, PhoneState, PrescriptionResult, Status, StoredAlert, Trends, TurnResult,
 } from "@haalchaal/server/types";
 import type { LanguageId } from "@haalchaal/sarvam/languages";
@@ -64,6 +64,10 @@ export const api = {
   phone: (id: string) => request<PhoneState>("GET", `/parents/${id}/phone`),
   ringPhone: (id: string) => request<PhoneState>("POST", `/parents/${id}/phone`, undefined, SHORT_MS),
   hangUpPhone: (id: string) => request<PhoneState>("DELETE", `/parents/${id}/phone`),
+  askForCall: (id: string, input: { name: string; phone: string }) => request<{ asked: true }>("POST", `/parents/${id}/callbacks`, input, SHORT_MS),
+  callbacks: (id: string) => request<CallbackRequest[]>("GET", `/parents/${id}/callbacks`),
+  ringCallback: (id: string, callback: string) => request<PhoneState>("POST", `/parents/${id}/callbacks/${callback}/ring`, undefined, SHORT_MS),
+  dropCallback: (id: string, callback: string) => request("DELETE", `/parents/${id}/callbacks/${callback}`),
   live: (id: string) => request<LiveCall>("GET", `/parents/${id}/live`),
   logFamilyCall: (id: string) => request<FamilyCalls>("POST", `/parents/${id}/family-calls`, {}),
   undoFamilyCall: (id: string) => request<FamilyCalls>("DELETE", `/parents/${id}/family-calls`),

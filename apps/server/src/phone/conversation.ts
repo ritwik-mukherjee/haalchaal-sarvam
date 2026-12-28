@@ -1,6 +1,6 @@
 import { type Listener, MODELS, pcmOf, type SarvamClient, type Speech, wavOf } from "@haalchaal/sarvam";
 import { type CallService, keyterms, type Log } from "../calls.ts";
-import type { CallStart, Parent, Turn } from "../types.ts";
+import type { CallStart, Parent, StoredAlert, Turn } from "../types.ts";
 import { isEcho, isGoOn, saysGoodbye } from "./words.ts";
 
 /** The phone line, whoever carries it. */
@@ -11,6 +11,12 @@ export interface Line {
   /** Drops whatever has not been heard yet. */
   clear(): void;
   hangUp(): void;
+  /** True where sound is better than a phone's, and where the companion may hear itself from a loudspeaker. */
+  wide?: boolean;
+  /** For a line with a screen. */
+  saying?(turn: Turn): void;
+  thinking?(): void;
+  alerts?(alerts: StoredAlert[]): void;
 }
 
 interface Saying { name: string; turn: Turn; from: number; ms: number; /** Plays to the end even if the parent talks. */ urgent: boolean; timer?: NodeJS.Timeout }
@@ -38,6 +44,10 @@ function opening(text: string): [string, string] {
   return [first.trim(), sentences.join("").trim()];
 }
 
+const MOST_MISSES = 3;
+/** Enough for a sentence said while the connection was being made again. */
+const EARLY_MS = 15_000;
+
 /**
  * A call where both sides can talk at once. Saaras hears the parent the whole time, also while the companion speaks:
  * real words stop the companion mid-sentence, and a reply that was still being prepared is dropped and thought out again.
@@ -47,6 +57,9 @@ export class PhoneConversation {
   private ear: Listener | null = null;
   /** What the parent said before Saaras was ready to hear it. */
   private early: Uint8Array[] = [];
+  private earlyBytes = 0;
+  /** Failed connections to Saaras in a row. */
+  private misses = 0;
   private callId: string | null = null;
   private saying: Saying | null = null;
   private thinking = false;
@@ -67,7 +80,7 @@ export class PhoneConversation {
   constructor(private readonly parent: Parent, private readonly line: Line, private readonly calls: CallService, private readonly sarvam: SarvamClient, private readonly log: Log) {}
 
   /** Call when the parent has picked up. `prepared` is the opening, voiced while the phone was ringing: it is spoken at once. */
-  async begin(prepared: Promise<CallStart> = this.calls.start(this.parent.id, null, true)): Promise<void> {
+  async begin(prepared: Promise<CallStart> = this.calls.start(this.parent.id, null, !this.line.wide)): Promise<void> {
     if (!this.sarvam.listen) throw new Error("Phone calls need Live Mode.");
     const opened = prepared.then(async (start) => {
       this.callId = start.callId;
@@ -75,26 +88,64 @@ export class PhoneConversation {
       await this.say(start.opening, start.audio, false);
     });
     await Promise.all([
-      this.sarvam.listen({ language: this.parent.language, keyterms: keyterms(this.parent), sampleRate: this.line.sampleRate }, {
-        started: () => { this.hearing = true; this.stillThere(); },
-        hearing: (text) => this.onHearing(text),
-        said: (text, waitedMs) => this.onSaid(text, waitedMs),
-        lost: (reason) => { this.log.error(`phone: Saaras stopped listening. ${reason}`); this.line.hangUp(); },
-      }).then((ear) => {
-        this.ear = ear;
-        if (this.over) return ear.close();
-        for (const pcm of this.early.splice(0)) ear.hear(pcm);
-      }),
+      this.listen(),
       opened,
     ]);
     if (this.waiting.length && !this.saying) this.answer();
+  }
+
+  /**
+   * Opens the ear, and opens it again if the connection drops: one lost connection must not end a call.
+   * What is said meanwhile waits in `early`.
+   */
+  private async listen(): Promise<void> {
+    for (;;) {
+      let gone = false;
+      const lost = (reason: unknown) => {
+        if (gone || this.over) return;
+        gone = true;
+        this.ear = null;
+        this.log.error(`phone: Saaras stopped listening. ${reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "The connection failed."}`);
+      };
+      try {
+        const ear = await this.sarvam.listen!({ language: this.parent.language, keyterms: keyterms(this.parent), sampleRate: this.line.sampleRate }, {
+          started: () => { if (gone) return; this.misses = 0; this.hearing = true; this.stillThere(); },
+          hearing: (text) => { if (!gone) this.onHearing(text); },
+          said: (text, waitedMs) => { if (!gone) this.onSaid(text, waitedMs); },
+          lost: (reason) => {
+            const wasOpen = this.ear !== null;
+            lost(reason);
+            if (wasOpen && !this.over) void this.again().then((more) => (more ? this.listen() : this.line.hangUp())).catch(() => this.line.hangUp());
+          },
+        });
+        if (this.over) return ear.close();
+        if (!gone) {
+          this.ear = ear;
+          for (const pcm of this.early.splice(0)) ear.hear(pcm);
+          this.earlyBytes = 0;
+          return;
+        }
+      } catch (error) { lost(error); }
+      if (this.over) return;
+      if (!await this.again()) throw new Error("Saaras could not be reached.");
+    }
+  }
+  /** Whether to try once more, after a short wait. Hearing the parent speak starts the count again. */
+  private async again(): Promise<boolean> {
+    if (++this.misses > MOST_MISSES) return false;
+    await new Promise((done) => { setTimeout(done, 250 * this.misses); });
+    return !this.over;
   }
 
   /** Sound from the parent's phone, as it arrives. */
   hear(pcm: Uint8Array): void {
     if (this.over) return;
     if (this.ear) this.ear.hear(pcm);
-    else this.early.push(pcm);
+    else {
+      this.early.push(pcm);
+      this.earlyBytes += pcm.length;
+      while (this.earlyBytes > EARLY_MS * this.line.sampleRate * 2 / 1000 && this.early.length > 1) this.earlyBytes -= this.early.shift()!.length;
+    }
     this.sound.push(pcm);
     this.soundBytes += pcm.length;
     const keep = (this.hearing ? MAX_UTTERANCE_MS : LEAD_MS) * this.line.sampleRate * 2 / 1000;
@@ -128,7 +179,7 @@ export class PhoneConversation {
 
   private onHearing(text: string): void {
     this.stillThere();
-    if (this.over || !text || isGoOn(text) || (this.saying && isEcho(text, this.saying.turn.text))) return;
+    if (this.over || !text || isGoOn(text) || this.echo(text)) return;
     this.talking = true;
     this.interrupt();
   }
@@ -138,7 +189,7 @@ export class PhoneConversation {
     this.sound = []; this.soundBytes = 0;
     this.hearing = this.talking = false;
     if (this.over) return;
-    if (!text || (this.saying && isEcho(text, this.saying.turn.text))) return this.waitForThem();
+    if (!text || this.echo(text)) return this.waitForThem();
     const left = this.saying ? this.saying.from + this.saying.ms - Date.now() : 0;
     // Before the opening has been heard, "hello?" is only picking up.
     // While a reply is being thought out, a "haan" adds nothing to what it answers.
@@ -146,6 +197,11 @@ export class PhoneConversation {
     this.waiting.push({ text, waitedMs, recording });
     if (!isGoOn(text)) this.interrupt();
     if (!this.saying) this.answer();
+  }
+
+  /** A loudspeaker brings the companion's own words back a few at a time, so there even one of them does not count as talking over it. */
+  private echo(text: string): boolean {
+    return this.saying !== null && isEcho(text, this.saying.turn.text, this.line.wide ? 1 : undefined);
   }
 
   /** Stops the companion mid-sentence, unless it is saying something that has to be heard. */
@@ -177,6 +233,7 @@ export class PhoneConversation {
     if (this.thinking || !this.callId || this.over) return;
     this.thinking = true;
     clearTimeout(this.quiet);
+    this.line.thinking?.();
     this.work = this.think();
   }
   private async think(): Promise<void> {
@@ -189,6 +246,7 @@ export class PhoneConversation {
         const result = await this.turn((reply) => { const [first] = opening(reply); early = { text: reply, sound: this.voice(first) }; });
         const ahead = early as { text: string; sound: Promise<Sound | null> } | null;
         this.emergency = result.alerts.some((a) => a.severity === "critical");
+        this.line.alerts?.(result.alerts);
         const urgent = result.triage !== null && this.emergency && (!urgentBefore || result.replyCheck?.verdict === "replaced");
         // They went on talking while this was being thought out, so it answers only half of what they said.
         if (!urgent && (this.talking || this.waiting.length || this.over)) { this.calls.cutShort(result.reply, 0); continue; }
@@ -205,7 +263,7 @@ export class PhoneConversation {
 
   private voice(text: string): Promise<Sound | null> {
     // On a phone there is no screen to read, so a voice that failed is asked once more.
-    const ask = () => this.sarvam.speak({ text, language: this.parent.language, speaker: this.parent.voice, forPhone: true }).then((s) => soundOf(s.data));
+    const ask = () => this.sarvam.speak({ text, language: this.parent.language, speaker: this.parent.voice, ...(this.line.wide ? {} : { forPhone: true }) }).then((s) => soundOf(s.data));
     return ask().catch(ask).catch(() => null);
   }
 
@@ -220,6 +278,7 @@ export class PhoneConversation {
     const saying: Saying = { name: `line-${++this.lines}`, turn, from: Date.now(), ms: long(sound) * turn.text.length / first.length, urgent };
     const lastly = () => { saying.timer = setTimeout(() => this.played(saying.name), saying.from + saying.ms - Date.now() + GRACE_MS); };
     this.saying = saying;
+    this.line.saying?.(turn);
     if (!later) { this.line.play(sound.pcm, sound.sampleRate, saying.name); return lastly(); }
     this.line.play(sound.pcm, sound.sampleRate, null);
     void later.then((more) => {

@@ -35,8 +35,8 @@ export class PhoneDesk {
   state(parent: Parent): PhoneState {
     const why = !this.sarvam.listen ? "Phone calls need Live Mode, with a Sarvam key." : !this.config ? "No phone line is set up yet. The steps are in docs/PHONE.md."
       : !indianNumber(parent.phone) ? `Add ${parent.calledAs}'s own Indian phone number in Settings first.` : null;
-    const { stage, callId, note } = this.current.get(parent.id) ?? IDLE;
-    return { ready: why === null, why, stage, callId, note };
+    const last = this.current.get(parent.id), { stage, callId, note } = last ?? IDLE;
+    return { ready: why === null, why, to: last?.parent.phone ?? null, stage, callId, note };
   }
 
   async ring(parent: Parent): Promise<PhoneState> {

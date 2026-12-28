@@ -1,14 +1,16 @@
 import { LANGUAGES, type LanguageId } from "@haalchaal/sarvam/languages";
 import { parentUi } from "@haalchaal/sarvam/parent-ui";
 import type { Parent } from "@haalchaal/server/types";
-import { ArrowRight, BellRing, Check, Ear, type LucideIcon, MessageCircle, Phone, Play, Scale } from "lucide-react";
+import { ArrowRight, BellRing, Check, Ear, type LucideIcon, MessageCircle, Phone, PhoneIncoming, Play, Scale } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { cx, time } from "../lib/format.ts";
 import { TEASERS } from "../lib/teasers.ts";
 import { useNow } from "../lib/useNow.ts";
 import { TwoHomes } from "./HomeWindow.tsx";
+import { Careful, OneCall, Questions, Sheet } from "./LandingDetail.tsx";
 import { Kolam } from "./Kolam.tsx";
+import { TwoWays } from "./TwoWays.tsx";
 import { Button, buttonClass, Native, Notice } from "./ui.tsx";
 
 const FINE = "सब ठीक है, बेटा।";
@@ -17,7 +19,8 @@ const WIDE = "mx-auto w-full max-w-[1240px] px-5 sm:px-8";
 /** What a visitor sees first: two homes, what the parent says, what HaalChaal hears, and why it is worth ringing. */
 export function Landing({ parent, busy, ready, error, onStart }: { parent: Parent; busy: boolean; ready: boolean; error: string | null; onStart: () => void }) {
   const now = useNow();
-  const start = <Button kind="saffron" large busy={busy} disabled={!ready} onClick={onStart}><Play className="size-5 fill-current" aria-hidden />Watch the tour</Button>;
+  const start = (kind: "saffron" | "onDark") => <Button kind={kind} large busy={busy} disabled={!ready} onClick={onStart}><Play className="size-5 fill-current" aria-hidden />Watch the tour</Button>;
+  const phone = <a href="#try" className={buttonClass("saffron", true)}><PhoneIncoming className="size-5" aria-hidden />Get a call</a>;
   const scene = {
     now, says: FINE,
     mother: { timeZone: "Asia/Kolkata", label: `${parent.city}, ${time(now)}` },
@@ -28,6 +31,7 @@ export function Landing({ parent, busy, ready, error, onStart }: { parent: Paren
       <header className="on-dark dusk relative overflow-hidden text-white">
         <nav aria-label="Main" className={cx(WIDE, "relative z-10 flex items-center gap-7 pt-5")}>
           <p className="mr-auto flex items-center gap-2.5 font-display text-2xl"><Kolam columns={2} rows={3} className="h-9 w-auto text-saffron" weight={0.32} />HaalChaal</p>
+          <a href="#try" className="hover:underline max-md:hidden">Try it</a>
           <a href="#listen" className="hover:underline max-md:hidden">What it hears</a>
           <a href="#talk" className="hover:underline max-md:hidden">What you get</a>
           <a href="#languages" className="hover:underline max-md:hidden">Languages</a>
@@ -40,8 +44,8 @@ export function Landing({ parent, busy, ready, error, onStart }: { parent: Paren
             <h1 className="mt-5 text-[2.35rem] !leading-[1.12] sm:text-5xl lg:text-[4.2vw] min-[1500px]:text-[3.75rem]">Every Sunday I ask my mother how she is.</h1>
             <p className="mx-auto mt-4 max-w-[34ch] text-lg leading-relaxed text-white/90">“Everything is fine, dear.” So HaalChaal checks in with her every day, in her language, and tells me when to call.</p>
             {error && <div className="mt-5 text-left"><Notice>{error}</Notice></div>}
-            <div className="mt-6 flex flex-wrap justify-center gap-2 max-sm:[&>*]:!px-5 sm:gap-3">{start}<Link to="/call" className={buttonClass("onDark", true)}>Try a call</Link></div>
-            <p className="mx-auto mt-3 max-w-[44ch] text-sm text-balance text-white/85">Two minutes, with sound. It resets the sample family and deletes anything you added.</p>
+            <div className="mt-6 flex flex-wrap justify-center gap-2 max-sm:[&>*]:!px-5 sm:gap-3">{phone}{start("onDark")}</div>
+            <p className="mx-auto mt-3 max-w-[44ch] text-sm text-balance text-white/85">The tour takes two minutes, with sound. It resets the sample family and deletes anything you added.</p>
           </div>
           <TwoHomes width={1400} {...scene} className="block w-full max-lg:hidden" />
           <TwoHomes width={780} big {...scene} className="mt-8 block w-full px-1 lg:hidden" />
@@ -49,13 +53,24 @@ export function Landing({ parent, busy, ready, error, onStart }: { parent: Paren
       </header>
 
       <main>
+        <section id="try" className={cx(WIDE, "scroll-mt-0 pt-20 sm:pt-28")}>
+          <div className="arrive mb-10 max-w-[46rem]">
+            <h2 className="text-4xl sm:text-6xl">Pick up, and hear it yourself.</h2>
+            <p className="mt-4 text-lg text-soft">Meena is HaalChaal's voice. You play {parent.calledAs}. Speak Hindi, or Hindi mixed with English.</p>
+          </div>
+          <TwoWays parent={parent} />
+        </section>
         <Listen name={parent.calledAs} />
+        <OneCall parent={parent} />
         <Talk parent={parent} />
         <Languages />
+        <Careful parent={parent} />
+        <Sheet />
+        <Questions parent={parent} />
         <section className="on-dark dusk overflow-hidden pt-20 text-center text-white">
           <div className={cx(WIDE, "arrive")}>
             <h2 className="mx-auto max-w-[20ch] text-4xl sm:text-6xl">It doesn't replace your call. It gives you a reason to make it.</h2>
-            <div className="mt-9 flex flex-wrap justify-center gap-3">{start}<Link to="/" className={buttonClass("onDark", true)}>Open the dashboard</Link></div>
+            <div className="mt-9 flex flex-wrap justify-center gap-3">{phone}{start("onDark")}<Link to="/" className={cx(buttonClass("onDark"), "!border-transparent text-lg underline underline-offset-4")}>Open the dashboard</Link></div>
             <p className="mx-auto mt-6 max-w-[56ch] text-balance text-white/85">HaalChaal is not a medical device and doesn't diagnose. The family on this page is made up.</p>
           </div>
           <p lang="hi" aria-hidden="true" className="painted mt-10 -mb-[0.28em] text-[25vw] whitespace-nowrap">हालचाल</p>

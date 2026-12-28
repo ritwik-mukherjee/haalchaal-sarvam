@@ -7,6 +7,7 @@ import { Kolam } from "../components/Kolam.tsx";
 import { type PhoneMode, PhoneScreen } from "../components/PhoneScreen.tsx";
 import type { CallState } from "../lib/call-state.ts";
 import { useCall } from "../lib/useCall.ts";
+import { canTalk, useTalk } from "../lib/useTalk.ts";
 
 /** Keeps the phone awake through a call, and asks again after the screen has been left and come back to. */
 function useWakeLock(on: boolean) {
@@ -43,7 +44,7 @@ export function ParentPhone() {
   const { parentId } = useParams();
   const parents = useParents(), status = useStatus();
   const parent = parents.data?.find((p) => p.id === parentId);
-  if (parent && status.data) return <Phone key={parent.id} parent={parent} demo={status.data.mode === "demo"} />;
+  if (parent && status.data) return <Phone key={parent.id} parent={parent} demo={status.data.mode === "demo"} talk={status.data.talk} />;
   const lost = parents.error ?? status.error ?? (parents.data && !parent);
   return (
     <main lang="hi-IN" className="on-dark native grid h-dvh place-content-center justify-items-center gap-6 bg-forest p-8 text-center text-white">
@@ -54,15 +55,18 @@ export function ParentPhone() {
   );
 }
 
-function Phone({ parent, demo }: { parent: Parent; demo: boolean }) {
+function Phone({ parent, demo, talk }: { parent: Parent; demo: boolean; talk: boolean }) {
   const [search] = useSearchParams();
   const wanted = search.get("scenario");
   const scenarios = useScenarios();
   const call = useCall(parent, demo);
   const { state } = call;
+  // The open line answers faster and can be talked over. Ready-made calls, and browsers without it, take turns instead.
+  const open = useTalk(parent.id);
+  const live = talk && !wanted && canTalk() && !open.unusable;
   const scenario = wanted ? scenarios.data?.find((s) => s.id === wanted && s.parentId === parent.id) ?? null : null;
-  const running = state.phase !== "idle" && state.phase !== "ended";
-  const language = running || state.phase === "ended" ? state.language : scenario?.language ?? parent.language;
+  const running = live ? !["idle", "ended", "trouble"].includes(open.mode) : state.phase !== "idle" && state.phase !== "ended";
+  const language = !live && (running || state.phase === "ended") ? state.language : scenario?.language ?? parent.language;
   useWakeLock(running);
   useEffect(() => { document.title = parentUi(language, { address: parent.calledAs, child: parent.childName }).greet; }, [language, parent]);
   // A ready-made call ends itself: there is nobody here to press the button.
@@ -75,8 +79,8 @@ function Phone({ parent, demo }: { parent: Parent; demo: boolean }) {
   }, [finished]);
   return (
     <div className="h-dvh">
-      <PhoneScreen parent={parent} language={language} mode={phoneMode(state)} line={state.lines.findLast((l) => l.role === "agent")?.text ?? null} alerts={state.alerts}
-        on={{
+      <PhoneScreen parent={parent} language={language} mode={live ? open.mode : phoneMode(state)} line={live ? open.line : state.lines.findLast((l) => l.role === "agent")?.text ?? null} alerts={live ? open.alerts : state.alerts}
+        on={live ? { start: () => void open.start(), speak: () => void open.start(), said: () => {}, end: open.end } : {
           start: () => { if (!wanted || scenarios.data) void call.start(scenario); },
           speak: () => { if (state.handsFree) void call.talk(); else call.resumeListening(); }, said: call.stopTalking, end: () => void call.end(),
         }} />

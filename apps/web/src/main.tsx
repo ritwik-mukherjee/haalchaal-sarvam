@@ -32,6 +32,7 @@ import { ParentPhone } from "./pages/ParentPhone.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Today } from "./pages/Today.tsx";
 import { Tour } from "./pages/Tour.tsx";
+import { Try } from "./pages/Try.tsx";
 
 // Recharts is large, so it loads only when Trends is opened.
 const loadTrends = () => import("./pages/Trends.tsx");
@@ -48,6 +49,7 @@ createRoot(document.getElementById("root")!).render(
             {/* What the parent holds, and the side-by-side tour. Neither has the dashboard around it. */}
             <Route path="p/:parentId" element={<ParentPhone />} />
             <Route path="tour" element={<Tour />} />
+            <Route path="try" element={<Try />} />
             <Route element={<Shell />}>
               <Route index element={<Today />} />
               <Route path="call" element={<Call />} />

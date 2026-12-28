@@ -1,11 +1,12 @@
 import { LANGUAGES } from "@haalchaal/sarvam/languages";
 import type { Triage } from "@haalchaal/sarvam/types";
-import type { Dashboard, DoseItem, StoredAlert } from "@haalchaal/server/types";
-import { Check, Minus, X } from "lucide-react";
+import type { Dashboard, StoredAlert } from "@haalchaal/server/types";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import { useDashboard, useTrends } from "../api.ts";
+import { useDashboard, useStatus, useTrends } from "../api.ts";
 import { AlertCard } from "../components/AlertCard.tsx";
+import { Callbacks } from "../components/Callbacks.tsx";
+import { DayLine } from "../components/DayLine.tsx";
 import { Asks, BeforeYouCall } from "../components/BeforeYouCall.tsx";
 import { CriticalHero, Hero, Thanks } from "../components/Hero.tsx";
 import { LiveStrip } from "../components/LiveStrip.tsx";
@@ -13,30 +14,15 @@ import { Messages } from "../components/Messages.tsx";
 import { useParent } from "../components/Shell.tsx";
 import { buttonClass, Loaded, Native, Notice } from "../components/ui.tsx";
 import { YourCalls } from "../components/YourCalls.tsx";
-import { cx, day, FOOD_LABEL, INDIA, percent, SLOT_LABEL, time } from "../lib/format.ts";
+import { cx, day, INDIA, percent, time } from "../lib/format.ts";
 import { langOf } from "../lib/script.ts";
+import { risks } from "../lib/prism.ts";
 import { safetyNote, toneOf, verdict, VERDICT_LOOK } from "../lib/today.ts";
 import { useSound } from "../lib/useSound.ts";
 
 function PrismBadge({ triage, simulated }: { triage: Triage; simulated: boolean }) {
   const { urgency, p, text } = verdict(triage);
   return <span className={cx("inline-block rounded-full px-3 py-1 text-sm", VERDICT_LOOK[urgency])}>Prism's review: {text.toLowerCase()}, <strong>{percent(p)}</strong> sure{simulated && ", simulated"}</span>;
-}
-
-const STATUS = {
-  taken: { icon: Check, label: "Taken", look: "bg-forest text-white" },
-  missed: { icon: X, label: "Missed", look: "bg-critical text-white" },
-  pending: { icon: Minus, label: "Not reported yet", look: "bg-shell text-soft" },
-} as const;
-function Dose({ dose }: { dose: DoseItem }) {
-  const s = STATUS[dose.status];
-  return (
-    <li className="flex items-center gap-3 py-2.5">
-      <span className={cx("grid size-7 shrink-0 place-items-center rounded-full", s.look)}><s.icon className="size-4" strokeWidth={3} aria-hidden /></span>
-      <span className="min-w-0 flex-1"><strong className="font-semibold">{dose.name}</strong> <span className="text-soft">{dose.dosage}</span><br /><span className="text-sm text-soft">{[SLOT_LABEL[dose.slot], FOOD_LABEL[dose.food]].filter(Boolean).join(", ")}</span></span>
-      <span className={cx("text-sm", dose.status === "missed" ? "font-semibold text-critical" : "text-soft")}>{s.label}</span>
-    </li>
-  );
 }
 
 /** One line of the day, with a small picture of it. The picture and the dot only repeat what the words say. */
@@ -82,10 +68,12 @@ function TodayView({ d }: { d: Dashboard }) {
   const unchecked = call && safetyNote(d.safety, parent.calledAs);
   return (
     <>
+      <Callbacks parent={parent} />
       <LiveStrip parent={parent} />
       {answered && !urgent && <Thanks key={answered.id} d={d} alert={answered} onUndo={() => setAnswered(null)} />}
       {urgent ? <CriticalHero d={d} alert={urgent} onAnswer={setAnswered} /> : <Hero d={d} tone={tone === "critical" ? "attention" : tone} />}
       <Glance d={d} />
+      <DayLine d={d} />
       {unchecked && <div className="mt-5"><Notice tone="note">{unchecked}</Notice></div>}
       {others.length > 0 && (
         <section className="mt-8">
@@ -104,7 +92,6 @@ function TodayView({ d }: { d: Dashboard }) {
       </div>
 
       <div className="mt-12"><Messages messages={d.messages} parent={parent} sound={sound} /></div>
-      <TheDay d={d} />
     </>
   );
 }
@@ -134,6 +121,8 @@ function Glance({ d }: { d: Dashboard }) {
 
 /** The parent's own words from the last call, and what Prism made of it: the ground the headline stands on. */
 function Latest({ call }: { call: NonNullable<Dashboard["latestCall"]> }) {
+  const lines = useStatus().data?.thresholds;
+  const rows = call.triage && lines ? risks(call.triage, lines) : [];
   return (
     <section className={cx(PANEL, "md:col-span-2 xl:col-span-1")}>
       <h2 className="text-2xl">Latest check-in</h2>
@@ -145,22 +134,21 @@ function Latest({ call }: { call: NonNullable<Dashboard["latestCall"]> }) {
         </blockquote>
       ))}
       <p className="mt-4">{call.triage ? <PrismBadge triage={call.triage} simulated={call.simulated} /> : <span className="inline-block rounded-full bg-saffron-wash px-3 py-1 text-sm font-semibold">Not checked by Prism</span>}</p>
+      {rows.length > 0 && (
+        <details className="mt-3 border-t border-line">
+          <summary className="min-h-11 cursor-pointer py-2.5 font-semibold text-terracotta">All {rows.length} things it checked</summary>
+          <ul className="space-y-3 pb-3">
+            {rows.map((r) => (
+              <li key={r.id}>
+                <span className="flex justify-between gap-3 text-sm"><span>{r.label}</span><span className={cx("tabular-nums", r.over && "font-semibold text-critical")}>{percent(r.value)}</span></span>
+                <span className="relative mt-1 block h-2 rounded-full bg-shell" aria-hidden="true"><span className={cx("block h-full rounded-full", r.over ? "bg-critical" : "bg-forest")} style={{ width: `${r.value * 100}%` }} /><span className="absolute -inset-y-0.5 w-0.5 bg-ink" style={{ left: `${r.line * 100}%` }} /></span>
+              </li>
+            ))}
+          </ul>
+          <p className="pb-2 text-sm text-soft">The dark mark is where the family is told.</p>
+        </details>
+      )}
       <div className="mt-2 flex flex-wrap gap-x-5"><Link to={`/calls/${call.id}`} className={buttonClass("quiet")}>Read the call</Link><Link to="/trends" className={buttonClass("quiet")}>See the last two weeks</Link></div>
-    </section>
-  );
-}
-
-function TheDay({ d }: { d: Dashboard }) {
-  const { medicines } = d;
-  return (
-    <section className="mt-12">
-      <div className={PANEL}>
-          <h2 className="text-3xl">Today's medicines</h2>
-          {medicines.items.length
-            ? <ul className="mt-1 grid gap-x-10 md:grid-cols-2 [&>li]:border-b [&>li]:border-line">{medicines.items.map((i) => <Dose key={i.medicineId + i.slot} dose={i} />)}</ul>
-            : <p className="mt-2 text-soft">No medicines on the schedule yet.</p>}
-          <Link to="/medicines" className={buttonClass("quiet")}>Change the schedule</Link>
-      </div>
     </section>
   );
 }
