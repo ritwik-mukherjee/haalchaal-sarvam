@@ -70,7 +70,7 @@ Every line goes through the same steps as any other check-in: Prism judges it fi
 
 ## The same call in a browser
 
-The parent's own screen (`/p/sunita`) uses the same conversation over an open line, a WebSocket on the main server, with fuller sound than a phone carries. The microphone stays on for the whole call, so both sides can talk at once there too.
+The parent's own screen (`/p/sunita`) uses the same conversation over an open line, a WebSocket on the main server, with fuller sound than a phone carries: µ-law at 16,000 samples a second, 16 KB a second each way, sent in quarter-second pieces. The microphone stays on for the whole call, so both sides can talk at once there too.
 
 It replaced a version that recorded one turn, waited 2.2 seconds to be sure she had finished, and sent the recording. In a test on 28 December 2026, with recorded Hindi and Sarvam's real models, the companion began to answer about 1 to 2 seconds after Saaras had her words. Browsers without an open line, ready-made calls and Demo Mode still take turns.
 

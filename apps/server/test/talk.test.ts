@@ -15,9 +15,9 @@ function world({ deaf = false } = {}) {
   clock = new Date("2026-12-28T10:00:00Z");
   const db = openDatabase(":memory:"), demo = new DemoSarvamClient();
   seedIfEmpty(db, clock);
-  const ear: { on: ListenEvents | null; heard: number; closed: boolean } = { on: null, heard: 0, closed: false }, asked: { forPhone?: boolean }[] = [];
+  const ear: { on: ListenEvents | null; heard: number; closed: boolean } = { on: null, heard: 0, closed: false }, asked: { forPhone?: boolean | "wide" }[] = [];
   const sarvam = Object.assign(Object.create(demo) as SarvamClient, {
-    speak: async (input: { forPhone?: boolean }) => { asked.push(input); return { ...(await demo.speak(input as never)), data: { audioBase64: Buffer.from(wavOf(new Uint8Array(9600), 24_000)).toString("base64"), mimeType: "audio/wav", speaker: "x", languageCode: "hi-IN" } }; },
+    speak: async (input: { forPhone?: boolean | "wide" }) => { asked.push(input); return { ...(await demo.speak(input as never)), data: { audioBase64: Buffer.from(wavOf(new Uint8Array(9600), 24_000)).toString("base64"), mimeType: "audio/wav", speaker: "x", languageCode: "hi-IN" } }; },
     listen: async (_: unknown, on: ListenEvents) => { if (deaf) throw new Error("no answer"); ear.on = on; return { hear(pcm: Uint8Array) { ear.heard += pcm.length; }, close() { ear.closed = true; } }; },
   });
   let talk!: TalkDesk;
@@ -54,10 +54,12 @@ describe("the open line of a browser call", () => {
     await line.until("sound");
     expect(line.got[0]).toMatchObject({ type: "line", text: expect.stringContaining("मीना") });
     expect(line.got.findIndex((m) => Buffer.isBuffer(m))).toBe(line.got.findIndex((m) => !Buffer.isBuffer(m) && m.type === "sound") + 1);
-    expect(asked.every((a) => !a.forPhone)).toBe(true); // full sound, not a phone line's
+    expect(asked.every((a) => a.forPhone === "wide")).toBe(true); // fuller than a phone line's, and small on the way
     line.ws.send(JSON.stringify({ type: "played", name: "line-1" }));
-    line.ws.send(Buffer.alloc(1280));
-    await expect.poll(() => ear.heard).toBe(1280);
+    line.ws.send(Buffer.alloc(640));
+    await expect.poll(() => ear.heard).toBe(1280); // half the size on the way
+    const sound = line.got.filter((m) => Buffer.isBuffer(m));
+    expect(sound.reduce((n, b) => n + b.length, 0)).toBe(3200); // 0.2 seconds
     ear.on!.said("खड़ी होती हूँ तो चक्कर आ रहा है, आँखों के सामने अँधेरा सा हो जाता है", 100);
     await line.until("alerts"); await line.until("line", 2);
     const alerts = line.got.find((m) => !Buffer.isBuffer(m) && m.type === "alerts") as Extract<TalkMessage, { type: "alerts" }>;
@@ -76,7 +78,7 @@ describe("the open line of a browser call", () => {
     first.lost("dropped");
     line.ws.send(Buffer.alloc(640));
     await expect.poll(() => ear.on === first).toBe(false);
-    await expect.poll(() => ear.heard).toBe(640);
+    await expect.poll(() => ear.heard).toBe(1280);
     line.ws.send(JSON.stringify({ type: "played", name: "line-1" }));
     first.said("यह पुराना है", 100); // from the connection that is gone
     ear.on!.said("आज सुबह पोहा बनाया था", 100);

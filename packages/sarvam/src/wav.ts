@@ -78,6 +78,16 @@ export function resample(pcm: Uint8Array, from: number, to: number): Uint8Array 
   return out;
 }
 
+/** 16-bit samples as phone sound (G.711 µ-law), half the size. At 16,000 samples a second a voice still sounds full. */
+export function toMulaw(pcm: Uint8Array): Uint8Array {
+  const input = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength), out = new Uint8Array(pcm.length >> 1);
+  for (let i = 0; i < out.length; i++) {
+    const s = input.getInt16(i * 2, true), size = Math.min(Math.abs(s), 32635) + 0x84, step = 31 - Math.clz32(size) - 7;
+    out[i] = ~((s < 0 ? 0x80 : 0) | (step << 4) | ((size >> (step + 3)) & 0x0f)) & 0xff;
+  }
+  return out;
+}
+
 /** Phone sound (G.711 µ-law, one byte a sample) as 16-bit samples. A file header, if there is one, is skipped. */
 export function fromMulaw(bytes: Uint8Array): Uint8Array {
   const sound = parseWav(bytes)?.pcm ?? bytes, out = new Uint8Array(sound.length * 2), v = new DataView(out.buffer);

@@ -148,6 +148,7 @@ export class LiveSarvamClient implements SarvamClient {
     const wanted = resolveVoice(input.language, input.speaker);
     const model = MODELS.textToSpeech, product = "Bulbul v4 Flash", endpoint = "/text-to-speech";
     const key = JSON.stringify([wanted.id, input.language, input.text, input.forPhone ?? false]);
+    const phoneRate = input.forPhone === "wide" ? 16_000 : 8000;
     const kept = this.clips.get(key);
     if (kept) {
       this.keepClip(key, kept);
@@ -163,12 +164,12 @@ export class LiveSarvamClient implements SarvamClient {
           speaker: speaker as SarvamAI.TextToSpeechSpeaker,
           pace: 1, // slower than this was heard as hesitant by the people who tried it
           enable_preprocessing: true,
-          speech_sample_rate: input.forPhone ? 8000 : 24000,
+          speech_sample_rate: input.forPhone ? phoneRate : 24000,
           output_audio_codec: input.forPhone ? "mulaw" : "wav",
         }, { timeoutInSeconds: 10 + Math.ceil(text.length / 50), maxRetries: 0 });
         const audio = response.audios?.[0];
         if (!audio) throw new UnusableReply("Bulbul v4 Flash returned no audio.");
-        return input.forPhone ? Buffer.from(wavOf(fromMulaw(Buffer.from(audio, "base64")), 8000)).toString("base64") : audio;
+        return input.forPhone ? Buffer.from(wavOf(fromMulaw(Buffer.from(audio, "base64")), phoneRate)).toString("base64") : audio;
       };
       const [opening, ...rest] = chunkText(input.text, TTS_CHUNK);
       // Sarvam renames voices now and then. The first piece finds one that works, and the rest use the same one.

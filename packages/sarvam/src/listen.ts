@@ -1,6 +1,7 @@
 import type { SarvamAIClient } from "sarvamai";
 import { LANGUAGES, type LanguageId } from "./languages.ts";
 import { MODELS } from "./types.ts";
+import { toMulaw } from "./wav.ts";
 
 /** What Saaras reports while somebody is still talking. */
 export interface ListenEvents {
@@ -27,7 +28,7 @@ export async function openListener(sdk: SarvamAIClient, apiKey: string, input: L
     language_code: (code === "od-IN" ? "or-IN" : code) as never, // this endpoint alone names Odia "or-IN"
     mode: "codemix",
     stream_type: "fast",
-    encoding: "linear16",
+    encoding: "mulaw", // half the upload of plain samples, which a weak connection needs
     sample_rate: String(input.sampleRate),
     endpointing: "vad",
     silence_duration_ms: String(SILENCE_MS),
@@ -52,7 +53,7 @@ export async function openListener(sdk: SarvamAIClient, apiKey: string, input: L
   return {
     hear(pcm) {
       if (closed || socket.readyState !== 1) return;
-      socket.sendRealtimeAudioInput({ event: "audio_input", audio: Buffer.from(pcm).toString("base64") });
+      socket.sendRealtimeAudioInput({ event: "audio_input", audio: Buffer.from(toMulaw(pcm)).toString("base64") });
     },
     close() { if (!closed) { closed = true; socket.close(); } },
   };

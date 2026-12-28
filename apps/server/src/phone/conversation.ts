@@ -80,7 +80,7 @@ export class PhoneConversation {
   constructor(private readonly parent: Parent, private readonly line: Line, private readonly calls: CallService, private readonly sarvam: SarvamClient, private readonly log: Log) {}
 
   /** Call when the parent has picked up. `prepared` is the opening, voiced while the phone was ringing: it is spoken at once. */
-  async begin(prepared: Promise<CallStart> = this.calls.start(this.parent.id, null, !this.line.wide)): Promise<void> {
+  async begin(prepared: Promise<CallStart> = this.calls.start(this.parent.id, null, this.line.wide ? "wide" : true)): Promise<void> {
     if (!this.sarvam.listen) throw new Error("Phone calls need Live Mode.");
     const opened = prepared.then(async (start) => {
       this.callId = start.callId;
@@ -263,7 +263,7 @@ export class PhoneConversation {
 
   private voice(text: string): Promise<Sound | null> {
     // On a phone there is no screen to read, so a voice that failed is asked once more.
-    const ask = () => this.sarvam.speak({ text, language: this.parent.language, speaker: this.parent.voice, ...(this.line.wide ? {} : { forPhone: true }) }).then((s) => soundOf(s.data));
+    const ask = () => this.sarvam.speak({ text, language: this.parent.language, speaker: this.parent.voice, forPhone: this.line.wide ? "wide" : true }).then((s) => soundOf(s.data));
     return ask().catch(ask).catch(() => null);
   }
 

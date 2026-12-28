@@ -198,7 +198,7 @@ export interface CallbackRequest { id: string; name: string; phone: string; aske
 /** What the open line of a browser call says beside its sound. "sound" comes right before the samples it describes. */
 export type TalkMessage =
   | { type: "line"; text: string }
-  | { type: "sound"; sampleRate: number; /** Set on the last piece of a line. The page answers "played" once it has been heard. */ name: string | null }
+  | { type: "sound"; /** Set on the last piece of a line. The page answers "played" once it has been heard. */ name: string | null }
   | { type: "thinking" } | { type: "clear" } | { type: "alerts"; alerts: StoredAlert[] } | { type: "ended" } | { type: "failed" };
 export interface Status {
   mode: SarvamMode;

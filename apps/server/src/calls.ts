@@ -171,7 +171,7 @@ export class CallService {
     }
   }
 
-  async start(parentId: string, scenarioId: string | null, forPhone = false): Promise<CallStart> {
+  async start(parentId: string, scenarioId: string | null, forPhone: boolean | "wide" = false): Promise<CallStart> {
     const parent = this.repo.parent(parentId);
     void this.sweep(parentId);
     const scenario = scenarioId ? SCENARIOS.find((s) => s.id === scenarioId) : undefined;
@@ -213,7 +213,7 @@ export class CallService {
   /** Has the usual first line voiced before anyone calls. The Sarvam client keeps the sound, so the greeting starts at once even on a weak connection. */
   async warm(): Promise<void> {
     for (const parent of this.repo.parents()) {
-      await this.sarvam.speak({ text: this.opening(parent, parent.language).text, language: parent.language, speaker: this.voiceFor(parent, parent.language) }).catch(() => {}); // the call itself will ask again
+      await this.sarvam.speak({ text: this.opening(parent, parent.language).text, language: parent.language, speaker: this.voiceFor(parent, parent.language), forPhone: "wide" }).catch(() => {}); // the call itself will ask again
     }
   }
 

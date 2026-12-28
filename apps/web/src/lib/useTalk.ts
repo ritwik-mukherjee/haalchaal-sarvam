@@ -4,22 +4,29 @@ import { refreshAll } from "../api.ts";
 import type { PhoneMode } from "../components/PhoneScreen.tsx";
 import { hush, ListenError, meter, openMicrophone, unlockAudio } from "./audio.ts";
 
-/** Sends the microphone as 16-bit samples, 16,000 a second, in pieces of 40 ms. It runs beside the page, so a busy page never drops a word. */
+/** Sends the microphone as µ-law, 16,000 samples a second, in pieces of 40 ms. It runs beside the page, so a busy page never drops a word. */
 const EAR = `registerProcessor("ear", class extends AudioWorkletProcessor {
-  at = 0; sum = 0; n = 0; i = 0; out = new Int16Array(640);
+  at = 0; sum = 0; n = 0; i = 0; out = new Uint8Array(640);
   process(inputs) {
     const heard = inputs[0][0], step = sampleRate / 16000;
     if (heard) for (const s of heard) {
       this.sum += s; this.n++;
       if (++this.at < step) continue;
       this.at -= step;
-      this.out[this.i++] = Math.max(-1, Math.min(1, this.sum / this.n)) * 32767;
+      const v = Math.max(-1, Math.min(1, this.sum / this.n)) * 32767, size = Math.min(Math.abs(v) | 0, 32635) + 132, step = 24 - Math.clz32(size);
+      this.out[this.i++] = ~((v < 0 ? 128 : 0) | (step << 4) | ((size >> (step + 3)) & 15));
       this.sum = this.n = 0;
-      if (this.i === 640) { this.port.postMessage(this.out.buffer, [this.out.buffer]); this.out = new Int16Array(640); this.i = 0; }
+      if (this.i === 640) { this.port.postMessage(this.out.buffer, [this.out.buffer]); this.out = new Uint8Array(640); this.i = 0; }
     }
     return true;
   }
 });`;
+const RATE = 16_000;
+/** The size of each µ-law sample, from -1 to 1. */
+const LOUDNESS = Float32Array.from({ length: 256 }, (_, byte) => {
+  const b = ~byte & 0xff, size = ((((b & 0x0f) << 3) + 0x84) << ((b & 0x70) >> 4)) - 0x84;
+  return (b & 0x80 ? -size : size) / 32768;
+});
 const ears = new WeakMap<AudioContext, Promise<void>>();
 function loadEar(ctx: AudioContext): Promise<void> {
   let loading = ears.get(ctx);
@@ -40,12 +47,12 @@ class Mouth {
   private playing = new Set<AudioBufferSourceNode>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(private readonly ctx: AudioContext) { this.out = ctx.createGain(); this.out.connect(ctx.destination); }
-  play(samples: ArrayBuffer, sampleRate: number, heard: (() => void) | null): void {
-    const pcm = new Int16Array(samples);
+  play(samples: ArrayBuffer, heard: (() => void) | null): void {
+    const sound = new Uint8Array(samples);
     this.until = Math.max(this.until, this.ctx.currentTime + 0.03);
-    if (pcm.length) {
-      const buffer = this.ctx.createBuffer(1, pcm.length, sampleRate), to = buffer.getChannelData(0);
-      for (let i = 0; i < pcm.length; i++) to[i] = pcm[i]! / 32768;
+    if (sound.length) {
+      const buffer = this.ctx.createBuffer(1, sound.length, RATE), to = buffer.getChannelData(0);
+      for (let i = 0; i < sound.length; i++) to[i] = LOUDNESS[sound[i]!]!;
       const source = this.ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(this.out);
@@ -90,7 +97,7 @@ export function useTalk(parentId: string) {
       const stopMeter = meter(sounds, ctx);
       const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/parents/${parentId}/talk`);
       ws.binaryType = "arraybuffer";
-      let begun = false, next: { sampleRate: number; name: string | null } | null = null;
+      let begun = false, next: { name: string | null } | null = null;
       const finish = close.current = (mode) => {
         close.current = null;
         mouth.clear();
@@ -112,7 +119,7 @@ export function useTalk(parentId: string) {
           next = null;
           if (!piece) return;
           const { name } = piece;
-          mouth.play(data, piece.sampleRate, name === null ? null : () => {
+          mouth.play(data, name === null ? null : () => {
             ws.send(JSON.stringify({ type: "played", name }));
             setState((s) => (s.mode === "agent" ? { ...s, mode: "listening" } : s));
           });
