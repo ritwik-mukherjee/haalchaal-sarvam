@@ -2,25 +2,9 @@ import type { StoredAlert, TalkMessage } from "@haalchaal/server/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshAll } from "../api.ts";
 import type { PhoneMode } from "../components/PhoneScreen.tsx";
+import { EAR } from "./ear.ts";
 import { hush, ListenError, meter, openMicrophone, unlockAudio } from "./audio.ts";
 
-/** Sends the microphone as µ-law, 16,000 samples a second, in pieces of 40 ms. It runs beside the page, so a busy page never drops a word. */
-const EAR = `registerProcessor("ear", class extends AudioWorkletProcessor {
-  at = 0; sum = 0; n = 0; i = 0; out = new Uint8Array(640);
-  process(inputs) {
-    const heard = inputs[0][0], step = sampleRate / 16000;
-    if (heard) for (const s of heard) {
-      this.sum += s; this.n++;
-      if (++this.at < step) continue;
-      this.at -= step;
-      const v = Math.max(-1, Math.min(1, this.sum / this.n)) * 32767, size = Math.min(Math.abs(v) | 0, 32635) + 132, step = 24 - Math.clz32(size);
-      this.out[this.i++] = ~((v < 0 ? 128 : 0) | (step << 4) | ((size >> (step + 3)) & 15));
-      this.sum = this.n = 0;
-      if (this.i === 640) { this.port.postMessage(this.out.buffer, [this.out.buffer]); this.out = new Uint8Array(640); this.i = 0; }
-    }
-    return true;
-  }
-});`;
 const RATE = 16_000;
 /** The size of each µ-law sample, from -1 to 1. */
 const LOUDNESS = Float32Array.from({ length: 256 }, (_, byte) => {
@@ -112,6 +96,7 @@ export function useTalk(parentId: string) {
         void refreshAll();
       };
       ear.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => { if (ws.readyState === WebSocket.OPEN) ws.send(data); };
+      ear.onprocessorerror = () => finish("trouble"); // better to say so than to seem to listen
       ws.onclose = () => finish("trouble");
       ws.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
         if (typeof data !== "string") {
